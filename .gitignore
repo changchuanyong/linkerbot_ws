@@ -1,0 +1,26 @@
+# ROS 2 / colcon 构建产物
+/build/
+/install/
+/log/
+
+# 外部 SDK 软链（指向 robot_stack 下独立 git 仓库，绝对路径不可移植）
+/src/linkerbot-arm-ros2
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+
+# 运行日志 / 抓取记录
+/tools/log
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
