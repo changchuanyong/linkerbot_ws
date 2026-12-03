@@ -11,6 +11,9 @@ build/
 install/
 log/
 
+# 本机部署配置与驱动补丁
+/config/local/
+
 # 编辑器 / 系统
 .idea/
 .vscode/

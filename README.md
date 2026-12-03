@@ -7,6 +7,7 @@ linkerbot_ws/
 ├── fdpose/                  视觉定位与模型资产（Git 子模块）
 ├── linkerbot-deps/           A7 Python SDK 与 CAN 通信库（Git 子模块）
 ├── src/linkerbot-arm-ros2/   可选的 ROS 2 关节驱动（Git 子模块）
+├── config/local/            本机配置与驱动补丁（按需创建，Git 忽略）
 ├── tools/                   A7 调试脚本
 └── docs/                    CAN 映射与 Spark 部署说明
 ```
@@ -22,6 +23,10 @@ git -C fdpose lfs pull
 ```
 
 主仓库固定子模块提交。用 `git submodule status` 检查版本。Spark 上的 FoundationPose 源码和上游权重按 [视觉部署步骤](docs/spark-deployment.md#视觉验证)准备。
+
+原厂 SDK、CAN 通信库和可选 ROS 2 驱动按固定提交使用。确需修改子模块源码时，先推送子模块的提交，再更新主仓库的引用。原厂库的项目修改可推送到自己的 Fork，并在 `.gitmodules` 登记新地址。
+
+机台专用配置和本地补丁放在 `config/local/`。A7 调试继续通过 `A7_CAN` 传入现场核对的 CAN 接口。相机外参、TCP 偏移和管件配置随分拣流程接入，由主项目管理。
 
 ## A7 首次检查
 
@@ -50,4 +55,4 @@ A7 与视觉分别通过验收后，在 `src/pipe_sorting/` 实现分拣流程�
 
 ## 可选 ROS 2 关节驱动
 
-需要关节话题、关节目标流或驱动服务时，按 [Linkerbot ROS 2 文档](src/linkerbot-arm-ros2/README_zh.md) 单独初始化和构建 `src/linkerbot-arm-ros2`。使用 A7 SDK 环境内的 Python 运行系统 `colcon`，并用 `--base-paths src --packages-select linker_arm_ros2` 限定构建范围。同一 CAN 接口只由一个控制进程占用。启动前核对臂侧和 CAN 映射，并使用 `auto_enable: false` 做首次检查。
+需要关节话题、关节目标流或驱动服务时，按 [Linkerbot ROS 2 文档](src/linkerbot-arm-ros2/README_zh.md) 单独构建。先从工作区根目录运行 `git submodule update --init -- src/linkerbot-arm-ros2`。使用 A7 SDK 环境内的 Python 运行系统 `colcon`，并用 `--base-paths src --packages-select linker_arm_ros2` 限定构建范围。同一 CAN 接口只由一个控制进程占用。启动前核对臂侧和 CAN 映射，并使用 `auto_enable: false` 做首次检查。

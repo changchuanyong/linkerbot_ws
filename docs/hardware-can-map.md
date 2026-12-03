@@ -62,7 +62,7 @@
 
 ## 5. ROS 2 驱动的历史配置
 
-2026-12-01 在 `src/linkerbot-arm-ros2/config/arm_config.yaml` 中设置了以下接口。重新启动该驱动前按实际接线更新这两项，并检查 `auto_enable`。
+2026-12-01 在 `src/linkerbot-arm-ros2/config/arm_config.yaml` 中设置了以下接口。本机改动的备份见 `config/local/linkerbot-arm-ros2-a7-can.patch`。启用 ROS 2 驱动时按当次接线核对 CAN 接口，首次检查使用 `auto_enable: false`。
 
 ```yaml
 left_arm:  "can1"    # A7 左臂（61-67）
