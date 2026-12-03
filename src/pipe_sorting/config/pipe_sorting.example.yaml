@@ -1,0 +1,25 @@
+/**:
+  ros__parameters:
+    # Refuse to publish candidates until both transforms are measured and validated.
+    calibration_validated: false
+    expected_camera_frame: "REPLACE_WITH_EXACT_FDPOSE_FRAME_ID"
+    # Pinned A7 SDK URDF right-arm root link. Verify this against the installed model.
+    base_frame: "Base_Link"
+    # Row-major 4x4 rigid transforms, translation in metres:
+    # T_base_camera: camera optical frame -> A7 SDK base frame.
+    base_from_camera: []
+    # T_target_tcp: detected pipe target frame -> desired gripper TCP frame.
+    target_from_tcp: []
+    pose_topic: "/fdpose/pose"
+    candidate_topic: "/pipe_sorting/candidate_tcp"
+    status_topic: "/pipe_sorting/status"
+    max_pose_age_sec: 0.5
+    future_stamp_tolerance_sec: 0.05
+    # Optional: current joint feedback + IK only. No motion or gripper commands exist.
+    arm_ik_precheck: false
+    can_interface: ""
+    # Flange-to-tool TCP in metres, used by the A7 SDK's FK/IK model.
+    arm_tcp_offset_m: []
+    max_joint_delta_rad: 0.5
+    max_feedback_age_sec: 0.25
+    ik_check_rate_hz: 2.0
