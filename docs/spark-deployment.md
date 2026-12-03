@@ -139,9 +139,41 @@ ros2 topic hz /fdpose/pose
 
 验收时连续观察有效位姿，检查 `header.frame_id` 为实际相机光学坐标系，`header.stamp` 随采集递增，平移单位为米。以订阅结果和输出目录的 `poses.jsonl` 判断位姿发布是否通过。记录断流和重定位时间，分拣程序需要按时间戳拒绝过期位姿。
 
+## 灵巧手 O6
+
+手用独立的 `linkerbot-hand` SDK，和机械臂 SDK 共用 `linkerbot-transport`，可以装进同一个 A7 venv。先取得固定提交，再补装手 SDK。
+
+```bash
+python3 tools/fetch_vendor_deps.py --with-hand
+source /opt/ros/jazzy/setup.bash
+A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
+A7_CONSTRAINTS="$PWD/third_party/linkerbot-arm-python/constraints/ros-jazzy.txt"
+"$A7_PY" -m pip install -c "$A7_CONSTRAINTS" \
+  -e './third_party/linkerbot-transport[can,canfd]' \
+  -e ./third_party/linkerbot-hand-python
+"$A7_PY" -m pip check
+```
+
+手的接口必须按 USB 端口重新核对，不要沿用[接线记录](hardware-can-map.md)里的编号。同一台机器上两只手分别占一条总线，脚本用 `--can` 只扫指定接口，因此不会和另一只手或机械臂抢同一路。经典 CAN 的链路配置与 A7 相同，先确认 `ip -details link show dev "$HAND_CAN"` 显示 `1000000 bit/s`。
+
+先只读核对身份与角度。手通电即保持位置，没有使能步骤。
+
+```bash
+: "${HAND_CAN:?请先设置已核实的手接口}"
+"$A7_PY" tools/hand_probe.py --can "$HAND_CAN"
+```
+
+身份行应给出 `型号=O6`、侧别、序列号和固件，与[接线记录](hardware-can-map.md)中的 SN 对应。确认手部周围无遮挡后，再做一次小幅闭合。
+
+```bash
+"$A7_PY" tools/hand_probe.py --can "$HAND_CAN" --close-test --percent 10
+```
+
+闭合测试会下发百分比角度、等待稳定、读回角度，然后恢复到起始角。起始角读不到百分比表示时脚本跳过恢复并退出 `4`，此时手指停在闭合位置，需要人工确认。O6 的抓取力度、合手时序与不停带方案都还没有验证，分拣流程里不要调用手。
+
 ## 分拣接入
 
-A7 和视觉各自通过验收后，在 `src/pipe_sorting/` 接入分拣。先标定相机光学坐标系相对于 A7 SDK 所用基座的变换 `T_base_camera`。把 `/fdpose/pose` 的 `T_camera_target` 与候选抓取偏移 `T_target_tcp` 组合为 `T_base_tcp = T_base_camera @ T_camera_target @ T_target_tcp`，再做 IK 预检。确认坐标、可达范围和时延后，再安排不停带跟随与 O6 合手测试。
+按 [`src/pipe_sorting/README.md`](../src/pipe_sorting/README.md) 配置桥接。它将 `/fdpose/pose` 变换并发布为 `/pipe_sorting/candidate_tcp`，可选地读 A7 反馈并运行 IK/FK 检查。当前没有任何机械臂运动或 O6 合手命令。不停带拦截需要估计输送带速度、视觉延迟并预测抓取时刻的目标位置；未完成这些验证前不能自动追踪抓取。
 
 ## 2026-12-03 Spark 验收记录
 

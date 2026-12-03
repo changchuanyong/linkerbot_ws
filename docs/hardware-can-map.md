@@ -79,9 +79,7 @@ right_arm: "can0"    # A7 右臂（51-57）
 ## 6. 环境
 
 - venv：`~/.venvs/linkerbot-arm-jazzy`
-- `linkerbot_arm`：`~/robot_stack/sources/linkerbot-arm-python-sdk`
-- `linkerbot_transport`：`~/robot_stack/sources/linkerbot-transport`
-- `linkerbot_hand`：**未安装**，用 `PYTHONPATH=src` 从 `~/robot_stack/sources/linkerbot-hand-python-sdk` 临时加载
+- `linkerbot_arm` / `linkerbot_transport` / `linkerbot_hand`：统一从 `third_party/` 的可编辑安装导入，版本由 [依赖脚本](../tools/fetch_vendor_deps.py) 固定（手 SDK 需加 `--with-hand`）
 - 接口检查和拉起步骤见 [Spark 部署说明](spark-deployment.md#核对右臂接口)。Spark 的 sudo 需要交互认证。
 
 ## 7. 工具

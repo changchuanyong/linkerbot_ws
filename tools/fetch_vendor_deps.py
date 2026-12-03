@@ -21,6 +21,11 @@ SDK_DEPENDENCIES = (
         "a90d29fc9bfddf4fba6319d946b189b0f11e2a22",
     ),
 )
+HAND_DEPENDENCY = (
+    "linkerbot-hand-python",
+    "https://github.com/linker-bot/linkerbot-hand-python-sdk.git",
+    "e5c036076463e5094d9868babc5b7dbb497391e2",
+)
 ROS2_DEPENDENCY = (
     "linkerbot-arm-ros2",
     "https://github.com/linker-bot/linkerbot-arm-ros2-sdk.git",
@@ -52,8 +57,17 @@ def fetch(vendor_dir: Path, name: str, url: str, revision: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--with-ros2", action="store_true", help="also fetch the optional ROS 2 driver")
+    parser.add_argument(
+        "--with-hand",
+        action="store_true",
+        help="also fetch the O6 hand SDK (not used by the arm tools)",
+    )
     args = parser.parse_args()
-    dependencies = SDK_DEPENDENCIES + (ROS2_DEPENDENCY,) if args.with_ros2 else SDK_DEPENDENCIES
+    dependencies = SDK_DEPENDENCIES
+    if args.with_hand:
+        dependencies += (HAND_DEPENDENCY,)
+    if args.with_ros2:
+        dependencies += (ROS2_DEPENDENCY,)
     vendor_dir = WORKSPACE / "third_party"
     try:
         if vendor_dir.resolve() != vendor_dir:

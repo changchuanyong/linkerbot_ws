@@ -5,9 +5,9 @@ A7 管件分拣工作区。视觉与机械臂控制部署在同一台 DGX Spark 
 ```text
 linkerbot_ws/
 ├── fdpose/                  视觉定位与模型资产（Git 子模块）
-├── third_party/             原厂 SDK、CAN 通信库和可选 ROS 2 驱动（Git 忽略）
+├── third_party/             原厂 SDK、CAN 通信库、灵巧手 SDK 和可选 ROS 2 驱动（Git 忽略）
 ├── config/local/            本机配置与驱动补丁（按需创建，Git 忽略）
-├── tools/                   A7 调试脚本
+├── tools/                   A7 与 O6 调试脚本
 └── docs/                    CAN 映射与 Spark 部署说明
 ```
 
@@ -48,7 +48,17 @@ A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
 
 先在现有的 Spark 视觉环境用离线样例验证 CUDA 推理，再启动 RGB-D 相机和 `fdpose`，在同机检查 `/fdpose/pose`。该话题使用 `geometry_msgs/msg/PoseStamped`，位姿在相机光学坐标系中。具体命令和管件资产的配置方式见 [Spark 部署与验收](docs/spark-deployment.md#视觉验证)。
 
-A7 与视觉分别通过验收后，在 `src/pipe_sorting/` 实现分拣流程。先用相机到 A7 基座的标定变换生成候选 TCP 目标，完成 IK 预检，再安排不停带跟随与 O6 合手验证。
+`src/pipe_sorting/` 已提供 `/fdpose/pose` 到 A7 基座 TCP 候选的 ROS 2 桥接，以及可选的 SDK 只读 IK/FK 预检。接入前必须填写并验证相机外参、目标到 TCP 变换及相机工具 TCP。当前不发运动或灵巧手命令；不停带抓取还需解决目标未来位置预测，详见[桥接说明](src/pipe_sorting/README.md)。
+
+## 灵巧手 O6
+
+手用独立的 `linkerbot-hand` SDK，与机械臂共用 `linkerbot-transport`，可装进同一个 venv。拉取时加 `--with-hand`：
+
+```bash
+python3 tools/fetch_vendor_deps.py --with-hand
+```
+
+只读核对与小幅闭合测试见 [Spark 部署说明](docs/spark-deployment.md#灵巧手-o6)。手的接口按 USB 端口单独核对，`tools/hand_probe.py --can` 只扫指定总线。O6 尚未接入分拣流程。
 
 ## 可选 ROS 2 关节驱动
 

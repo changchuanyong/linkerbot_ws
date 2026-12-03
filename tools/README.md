@@ -137,6 +137,22 @@ touch tools/.hold_stop
 
 退出码：0 到位 / 2 参数或 IK / 3 运动异常 / 4 未静止或超差 / 5 连接失败 / 130 中断。
 
+## 阶段 6 灵巧手 O6
+
+`tools/hand_probe.py` 用独立的 `linkerbot-hand` SDK，按 `--can` 只扫指定总线，不碰机械臂接口。安装见 [Spark 部署说明](../docs/spark-deployment.md#灵巧手-o6)。
+
+```bash
+# 只读：身份 + 关节角 + 故障字节
+"$PY" tools/hand_probe.py --can "$HAND_CAN"
+
+# 小幅闭合再恢复（手指会动，先清空手部周围）
+"$PY" tools/hand_probe.py --can "$HAND_CAN" --close-test --percent 10
+```
+
+手没有使能/失能，通电即保持位置。`--close-test` 先倒计时再下发百分比角，稳定后读回，然后恢复起始角；起始角缺百分比表示时跳过恢复并退出 `4`，手指会停在闭合位置。退出码：`0` 成功 / `2` 参数或未装 SDK / `3` 通信或指令失败 / `4` 读取失败或无法恢复 / `5` 发现失败 / `130` 中断。
+
+O6 的抓取力度、合手时序和不停带方案均未验证，分拣流程不要调用。
+
 ## 安全
 
 - 无碰撞检测，`emergency_stop()` 是软件停
