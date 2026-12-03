@@ -4,9 +4,9 @@
 
 首个目标是探索 A7 + O6 对 DN110 管件的接近、抓取和接触控制；不连接真实机械臂或灵巧手。
 
-当前模型入口为 `third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml`。参考工程的 URDF 描述包用于 ROS 可视化，MuJoCo MJCF 定义了双 A7、双 O6、桌面和 DN110 自由物体。传送带和 MuJoCo 控制桥仍待实现。MuJoCo 3.17.0 在 Windows 和 Spark ARM64 上均已通过模型加载，Spark 也通过初始状态的 EGL 离屏渲染。模型来源资产许可仍待确认。[Spark 验证记录](spark-deployment.md#a7--o6-mujoco-仿真独立环境)
+当前模型入口为 `third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml`。参考工程的 URDF 描述包用于 ROS 可视化，MuJoCo MJCF 定义了双 A7、双 O6、桌面和 DN110 自由物体。传送带和通用 MuJoCo 控制桥仍待实现。MuJoCo 3.17.0 在 Windows 和 Spark ARM64 上均已通过模型加载，Spark 也通过初始状态的 EGL 离屏渲染。模型来源资产许可仍待确认。[Spark 验证记录](spark-deployment.md#a7--o6-mujoco-仿真独立环境)
 
-当前 `linkerbot_ws` 里的 `pipe_sorting` 仍只做视觉位姿变换与候选 TCP 发布/可选只读 IK；没有运动规划器、抓取状态机或 MuJoCo 后端。下面是采用的分阶段架构，不把尚未实现的组件描述成已有能力。
+当前 `linkerbot_ws` 里的 `pipe_sorting` 仍只做视觉位姿变换与候选 TCP 发布/可选只读 IK；`pipe_sorting.mujoco_grasp` 是一个固定场景、固定初始位姿的抓取烟雾后端，由 `tools/grasp_sim.py` 调用（尚未拆成独立的 `pipe_sorting_sim` 进程）。还没有运动规划器、抓取状态机、传送带或闭环策略。下面是采用的分阶段架构，不把尚未实现的组件描述成已有能力。
 
 ## 进程与接口
 
@@ -33,7 +33,7 @@ pipe_sorting_sim（独立 MuJoCo 环境，后续实现）
 
 1. **模型烟雾检查**：用仿真环境的 Python 运行 `tools/inspect_mujoco_model.py --model "$A7_O6_MJCF"`，确认 MuJoCo 可加载 MJCF 并识别 A7/O6 关节与 DN110 模型。Spark 已单独确认 DN110 自由关节和初始帧渲染，交互式 Viewer 的零位、碰撞体和桌面接触检查待做。
 2. **静态控制探索**：选单臂，定义 TCP 坐标系和安全工作区；先验证 FK/IK 和限位，再以小步 TCP 增量控制，观察关节状态、碰撞与数值稳定性。调试期间不用手工闭环串口/CAN。
-3. **管件抓取**：实现 O6 张开/闭合映射与接触检测，分别测试管外圆夹持、孔口干涉、滑移和抬升；管件碰撞网格为近似模型，摩擦/质量/驱动约束需要标定或做敏感性分析。
+3. **管件抓取**：实现 O6 张开/闭合映射与接触检测，分别测试管外圆夹持、孔口干涉、滑移和抬升；管件碰撞网格为近似模型，摩擦/质量/驱动约束需要标定或做敏感性分析。固定初始位姿的接近 → 合手 → 提起已在 MuJoCo 中跑通一次（`tools/grasp_sim.py`）；随机位姿、质量和摩擦扰动、滑移鲁棒性仍待验证。
 4. **不停带任务**：添加传送带几何与速度、移动管件，并在仿真观测中加入可配置的延迟/噪声。控制使用带时间戳的视觉位姿估计未来拦截点；仿真真值速度只用于评测，不提供给策略。
 5. **视觉软件在环**：订阅 `/fdpose/pose`，核对相机到 A7 基座标定、目标/TCP 约定和位姿时延；使用 ROS domain 隔离的录制/合成数据做回放。
 6. **实机验证另立安全门**：确认标定、TCP、反馈新鲜度、工作区/碰撞保护和急停流程后，才单独启用实机 SDK。通过仿真不等于可直接上机。

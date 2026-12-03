@@ -173,3 +173,17 @@ SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
 ```
 
 模型加载通过不代表关节控制、碰撞接触或抓取效果已验证。
+
+## MuJoCo 抓取序列烟雾检查
+
+`tools/grasp_sim.py` 在固定场景、固定初始位姿下跑完整的接近 → 合手 → 提起序列，打印提起高度、离桌间隙、倾角、速度、拇指/四指/桌面力和保持时间。只导入 MuJoCo，不连接 CAN 或实机 SDK。
+
+```bash
+export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
+SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
+"$SIM_PY" tools/grasp_sim.py --model "$A7_O6_MJCF"
+```
+
+退出码：`0` 通过 / `1` 序列失败（碰撞、未形成夹持或提起不达标）/ `2` 模型或 MuJoCo 缺失。
+
+MJCF 原始零位的左臂低于桌沿，关节空间插值会把 L7 扫进桌面；`pipe_sorting.mujoco_grasp` 因此在加载时把左臂置为参考工程的 `HOME_LEFT` 复位姿态，之后全部运动仍由力矩执行器推进。同一序列也收在 `src/pipe_sorting/test/test_mujoco_grasp.py`，没有 MuJoCo 环境时自动跳过。

@@ -55,7 +55,7 @@ A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
 
 仿真基线使用外部参考工程中的 A7 + O6 + DN110 场景，不使用面向 AR5 的 `linker-sim-mujoco`。先用 `python3 tools/fetch_vendor_deps.py --sim-only --with-sim-reference` 拉取固定提交的参考模型，再将 `A7_O6_MJCF` 指向 `third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml`；模型包含自己的网格文件。参考工程声明其来源资产许可仍待确认，因此在许可确认前只作为本地研究资产，不复制进本仓库或公开分发。
 
-仿真运行在独立 MuJoCo Python 环境；用 `--sim-only --with-sim-reference` 获取模型时不会拉取 A7/O6 硬件 SDK，也不会打开 CAN。场景目前是桌面上的 DN110 自由物体，**还没有传送带、移动目标预测或 MuJoCo 控制桥**。完整阶段划分、接口边界和启动检查见 [仿真架构与控制路线](docs/simulation-architecture.md)。
+仿真运行在独立 MuJoCo Python 环境；用 `--sim-only --with-sim-reference` 获取模型时不会拉取 A7/O6 硬件 SDK，也不会打开 CAN。场景目前是桌面上的 DN110 自由物体，**还没有传送带、移动目标预测或通用 MuJoCo 控制桥**；固定初始位姿的抓取序列见下。完整阶段划分、接口边界和启动检查见 [仿真架构与控制路线](docs/simulation-architecture.md)。
 
 ```bash
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
@@ -64,7 +64,15 @@ SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
 "$SIM_PY" -m mujoco.viewer --mjcf="$A7_O6_MJCF"
 ```
 
-第一阶段只检查模型能加载并用 MuJoCo Viewer 检查姿态/碰撞；后续以 TCP 目标为上层动作，通过 IK 与关节控制驱动模型，再加入传送带和带延迟/噪声的位姿回放。此仿真验证不等于实机运动或抓取验收。
+模型加载后可用 `tools/grasp_sim.py` 在无显示环境跑完整的接近 → 合手 → 提起序列，并输出验证证据：
+
+```bash
+"$SIM_PY" tools/grasp_sim.py --model "$A7_O6_MJCF"
+```
+
+脚本从参考工程的 `HOME_LEFT` 复位姿态开始；MJCF 原始零位的左臂垂在桌沿下方，直接插值到预抓取位会把 L7 扫进桌面。2026-12-03 在本机 Windows（Python 3.12.14、MuJoCo 3.17.0）通过：提起 0.102 m、离桌间隙 0.090 m、倾角 12.6°、拇指 3.84 N / 四指 4.50 N、保持 0.4 s。这是单一固定初始位姿的烟雾检查，不代表随机位姿、质量/摩擦扰动或实机抓取效果。
+
+以上都是固定初始位姿的检查；后续以 TCP 目标为上层动作，通过 IK 与关节控制驱动模型，再加入传送带和带延迟/噪声的位姿回放。此仿真验证不等于实机运动或抓取验收。
 
 ## 灵巧手 O6
 

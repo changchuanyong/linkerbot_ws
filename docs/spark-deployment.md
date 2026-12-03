@@ -158,7 +158,7 @@ export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_d
 "$SIM_PY" -m mujoco.viewer --mjcf="$A7_O6_MJCF"
 ```
 
-2026-12-03 在 `spark-d842` 的独立临时环境用 ARM64 Python 3.12.3 和 MuJoCo 3.17.0 加载通过。模型来自提交 `ea57a124dcf69206755c8a0ffc88b1ecfb2508b0`，报告 `nq=43, nv=42, nu=26, nbody=74, ngeom=308`。左右 A7 各有 7 个电机，左右 O6 各有 6 个，DN110 通过自由关节连接。EGL 在 `t=0` 渲染出一帧 320×240 RGB 图像。交互式 Viewer、控制、接触和抓取仍待验证。
+2026-12-03 在 `spark-d842` 的独立临时环境用 ARM64 Python 3.12.3 和 MuJoCo 3.17.0 加载通过。模型来自提交 `ea57a124dcf69206755c8a0ffc88b1ecfb2508b0`，报告 `nq=43, nv=42, nu=26, nbody=74, ngeom=308`。左右 A7 各有 7 个电机，左右 O6 各有 6 个，DN110 通过自由关节连接。EGL 在 `t=0` 渲染出一帧 320×240 RGB 图像。交互式 Viewer 仍待验证；固定初始位姿的接近 → 合手 → 提起序列已在本机 Windows（Python 3.12.14、MuJoCo 3.17.0）用 `tools/grasp_sim.py` 跑通，Spark 上待复跑，证据见 [tools/README.md](../tools/README.md)。
 
 该参考仓库为 AGPL-3.0。模型资产来源的授权状态仍待确认，确认前保留独立检出。
 
