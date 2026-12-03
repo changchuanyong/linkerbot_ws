@@ -139,6 +139,29 @@ ros2 topic hz /fdpose/pose
 
 验收时连续观察有效位姿，检查 `header.frame_id` 为实际相机光学坐标系，`header.stamp` 随采集递增，平移单位为米。以订阅结果和输出目录的 `poses.jsonl` 判断位姿发布是否通过。记录断流和重定位时间，分拣程序需要按时间戳拒绝过期位姿。
 
+## A7 + O6 MuJoCo 仿真（独立环境）
+
+仿真只取固定提交的模型源码，不拉取或安装 A7/O6 硬件 SDK，也不启动 ROS、CAN 或实机驱动。模型和网格位于被忽略的 `third_party/xiaobing_code/`；新检出后先在工作区根目录获取它：
+
+```bash
+python3 tools/fetch_vendor_deps.py --sim-only --with-sim-reference
+python3 -m venv "$HOME/.venvs/linkerbot-mujoco"
+SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
+"$SIM_PY" -m pip install 'mujoco==3.17.0'
+export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
+"$SIM_PY" tools/inspect_mujoco_model.py --model "$A7_O6_MJCF"
+```
+
+烟雾检查成功后，可在有桌面显示的会话中打开模型：
+
+```bash
+"$SIM_PY" -m mujoco.viewer --mjcf="$A7_O6_MJCF"
+```
+
+2026-12-03 在 `spark-d842` 的独立临时环境用 ARM64 Python 3.12.3 和 MuJoCo 3.17.0 加载通过。模型来自提交 `ea57a124dcf69206755c8a0ffc88b1ecfb2508b0`，报告 `nq=43, nv=42, nu=26, nbody=74, ngeom=308`。左右 A7 各有 7 个电机，左右 O6 各有 6 个，DN110 通过自由关节连接。EGL 在 `t=0` 渲染出一帧 320×240 RGB 图像。交互式 Viewer、控制、接触和抓取仍待验证。
+
+该参考仓库为 AGPL-3.0。模型资产来源的授权状态仍待确认，确认前保留独立检出。
+
 ## 灵巧手 O6
 
 手用独立的 `linkerbot-hand` SDK，和机械臂 SDK 共用 `linkerbot-transport`，可以装进同一个 A7 venv。先取得固定提交，再补装手 SDK。

@@ -160,3 +160,16 @@ O6 的抓取力度、合手时序和不停带方案均未验证，分拣流程�
 - `move_*` 返回是估算时长，不是到位
 - 不要无人运行；`--hold-forever` 后台保持时必须留停止文件 / 1 h 上限兜底
 - 复位（回零）是关节空间插值，末端不保证直线；双臂同时上电前确认供电余量
+
+## MuJoCo A7/O6 模型烟雾检查
+
+此脚本只加载并枚举 A7+O6+DN110 MJCF，不推进仿真、不写执行器输入，也不连接 CAN。MuJoCo 必须安装在单独的仿真 Python 环境中。
+
+```bash
+export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
+SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
+"$SIM_PY" tools/inspect_mujoco_model.py --model "$A7_O6_MJCF"
+"$SIM_PY" -m mujoco.viewer --mjcf="$A7_O6_MJCF"
+```
+
+模型加载通过不代表关节控制、碰撞接触或抓取效果已验证。

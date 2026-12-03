@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check out the Linkerbot dependencies pinned by this workspace."""
+"""Check out the third-party dependencies pinned by this workspace."""
 
 import argparse
 from pathlib import Path
@@ -25,6 +25,11 @@ HAND_DEPENDENCY = (
     "linkerbot-hand-python",
     "https://github.com/linker-bot/linkerbot-hand-python-sdk.git",
     "e5c036076463e5094d9868babc5b7dbb497391e2",
+)
+SIM_REFERENCE_DEPENDENCY = (
+    "xiaobing_code",
+    "https://github.com/DianJingLab/xiaobing_code.git",
+    "ea57a124dcf69206755c8a0ffc88b1ecfb2508b0",
 )
 ROS2_DEPENDENCY = (
     "linkerbot-arm-ros2",
@@ -58,16 +63,32 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--with-ros2", action="store_true", help="also fetch the optional ROS 2 driver")
     parser.add_argument(
+        "--sim-only",
+        action="store_true",
+        help="fetch only optional simulation sources, not robot hardware SDKs",
+    )
+    parser.add_argument(
+        "--with-sim-reference",
+        action="store_true",
+        help="also fetch the pinned A7/O6 MuJoCo model source and its bundled assets",
+    )
+    parser.add_argument(
         "--with-hand",
         action="store_true",
         help="also fetch the O6 hand SDK (not used by the arm tools)",
     )
     args = parser.parse_args()
-    dependencies = SDK_DEPENDENCIES
+    if args.sim_only and not args.with_sim_reference:
+        parser.error("--sim-only requires --with-sim-reference")
+    if args.sim_only and (args.with_hand or args.with_ros2):
+        parser.error("--sim-only cannot be combined with --with-hand or --with-ros2")
+    dependencies = () if args.sim_only else SDK_DEPENDENCIES
     if args.with_hand:
         dependencies += (HAND_DEPENDENCY,)
     if args.with_ros2:
         dependencies += (ROS2_DEPENDENCY,)
+    if args.with_sim_reference:
+        dependencies += (SIM_REFERENCE_DEPENDENCY,)
     vendor_dir = WORKSPACE / "third_party"
     try:
         if vendor_dir.resolve() != vendor_dir:
