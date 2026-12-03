@@ -4,16 +4,19 @@
 
 ## A7 SDK 环境
 
-Spark 已有 `$HOME/.venvs/linkerbot-arm-jazzy`。使用系统 Python 3.12，系统依赖为 `python3-venv` 和 `ros-jazzy-pinocchio`。安装基础 SDK 即可使用系统 Pinocchio。首次创建 venv 或需要让现有 venv 指向本工作区固定的 SDK 提交时，执行下列安装步骤。
+从旧版工作区迁移时，先备份原 `linkerbot-deps/` 和 `src/linkerbot-arm-ros2/` 中的现场改动。更新主仓库后，用下面的脚本准备 `third_party/`。需要继续使用旧驱动配置时，先核对当前接线和自动使能设置再迁移。
+
+Spark 已有 `$HOME/.venvs/linkerbot-arm-jazzy`。使用系统 Python 3.12，系统依赖为 `python3-venv` 和 `ros-jazzy-pinocchio`。安装基础 SDK 即可使用系统 Pinocchio。首次创建 venv 或需要让现有 venv 指向本工作区固定的 SDK 提交时，执行下列安装步骤。已有工作区迁移后也要重新执行，以更新 venv 的可编辑安装路径。
 
 ```bash
+python3 tools/fetch_vendor_deps.py
 source /opt/ros/jazzy/setup.bash
 /usr/bin/python3 -m venv --system-site-packages "$HOME/.venvs/linkerbot-arm-jazzy"
 A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
-A7_CONSTRAINTS="$PWD/linkerbot-deps/linkerbot-arm-python/constraints/ros-jazzy.txt"
+A7_CONSTRAINTS="$PWD/third_party/linkerbot-arm-python/constraints/ros-jazzy.txt"
 "$A7_PY" -m pip install -c "$A7_CONSTRAINTS" \
-  -e './linkerbot-deps/linkerbot-transport[can]' \
-  -e ./linkerbot-deps/linkerbot-arm-python
+  -e './third_party/linkerbot-transport[can]' \
+  -e ./third_party/linkerbot-arm-python
 "$A7_PY" -m pip check
 ```
 

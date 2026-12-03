@@ -5,8 +5,7 @@ A7 管件分拣工作区。视觉与机械臂控制部署在同一台 DGX Spark 
 ```text
 linkerbot_ws/
 ├── fdpose/                  视觉定位与模型资产（Git 子模块）
-├── linkerbot-deps/           A7 Python SDK 与 CAN 通信库（Git 子模块）
-├── src/linkerbot-arm-ros2/   可选的 ROS 2 关节驱动（Git 子模块）
+├── third_party/             原厂 SDK、CAN 通信库和可选 ROS 2 驱动（Git 忽略）
 ├── config/local/            本机配置与驱动补丁（按需创建，Git 忽略）
 ├── tools/                   A7 调试脚本
 └── docs/                    CAN 映射与 Spark 部署说明
@@ -14,17 +13,15 @@ linkerbot_ws/
 
 ## 检出默认链路
 
-克隆主仓库后，在工作区根目录初始化 SDK、通信库和视觉子模块。运行 `git lfs version` 确认 Git LFS 已安装，再拉取视觉权重。
+克隆主仓库后，在工作区根目录拉取固定版本的 A7 SDK、CAN 通信库和 `fdpose`。运行 `git lfs version` 确认 Git LFS 已安装。
 
 ```bash
-git submodule update --init --recursive -- \
-  linkerbot-deps/linkerbot-transport linkerbot-deps/linkerbot-arm-python fdpose
+python3 tools/fetch_vendor_deps.py
+git submodule update --init --recursive -- fdpose
 git -C fdpose lfs pull
 ```
 
-主仓库固定子模块提交。用 `git submodule status` 检查版本。Spark 上的 FoundationPose 源码和上游权重按 [视觉部署步骤](docs/spark-deployment.md#视觉验证)准备。
-
-原厂 SDK、CAN 通信库和可选 ROS 2 驱动按固定提交使用。确需修改子模块源码时，先推送子模块的提交，再更新主仓库的引用。原厂库的项目修改可推送到自己的 Fork，并在 `.gitmodules` 登记新地址。
+原厂库的地址和提交号记录在 [依赖脚本](tools/fetch_vendor_deps.py)。脚本会保留现有检出的改动，遇到不同提交会提示当前版本。需要分发原厂库的项目修改时，把源码推到自己的 Fork，再更新脚本中的地址和提交号。修改 `fdpose` 时，先推视觉仓库，再更新主仓库的子模块引用。Spark 的 FoundationPose 源码和上游权重见 [视觉部署步骤](docs/spark-deployment.md#视觉验证)。
 
 机台专用配置和本地补丁放在 `config/local/`。A7 调试继续通过 `A7_CAN` 传入现场核对的 CAN 接口。相机外参、TCP 偏移和管件配置随分拣流程接入，由主项目管理。
 
@@ -55,4 +52,4 @@ A7 与视觉分别通过验收后，在 `src/pipe_sorting/` 实现分拣流程�
 
 ## 可选 ROS 2 关节驱动
 
-需要关节话题、关节目标流或驱动服务时，按 [Linkerbot ROS 2 文档](src/linkerbot-arm-ros2/README_zh.md) 单独构建。先从工作区根目录运行 `git submodule update --init -- src/linkerbot-arm-ros2`。使用 A7 SDK 环境内的 Python 运行系统 `colcon`，并用 `--base-paths src --packages-select linker_arm_ros2` 限定构建范围。同一 CAN 接口只由一个控制进程占用。启动前核对臂侧和 CAN 映射，并使用 `auto_enable: false` 做首次检查。
+需要关节话题、关节目标流或驱动服务时，先从工作区根目录运行 `python3 tools/fetch_vendor_deps.py --with-ros2`。在已安装 A7 SDK 和 CAN 通信库的 Python 环境内运行系统 `colcon`，用 `--base-paths third_party/linkerbot-arm-ros2 --packages-select linker_arm_ros2` 限定构建范围。原厂说明在 `third_party/linkerbot-arm-ros2/README_zh.md`。同一 CAN 接口只由一个控制进程占用。启动前核对臂侧和 CAN 映射，并使用 `auto_enable: false` 做首次检查。

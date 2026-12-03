@@ -11,6 +11,9 @@ build/
 install/
 log/
 
+# 第三方源码（按固定版本单独拉取）
+/third_party/
+
 # 本机部署配置与驱动补丁
 /config/local/
 
