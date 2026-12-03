@@ -1,90 +1,53 @@
 # linkerbot_ws
 
-Linkerbot A7 / A7 Lite / P7 机械臂 ROS2 工作区。
+A7 管件分拣工作区。视觉与机械臂控制部署在同一台 DGX Spark 上，使用各自的 Python 环境。A7 的默认调试入口直接调用 Python SDK，通过 SocketCAN 读取反馈和预检 TCP 位姿。
 
-本仓库不包含上游源码，只把三个上游仓库作为 **Git submodule** 固定在已验证的提交上，
-相当于一份可复现的装配单。
-
-| 子模块 | 上游仓库 | 本地路径 |
-| --- | --- | --- |
-| `linkerbot-transport` | https://github.com/linker-bot/linkerbot-transport | `linkerbot-deps/linkerbot-transport` |
-| `linkerbot-arm-python-sdk` | https://github.com/linker-bot/linkerbot-arm-python-sdk | `linkerbot-deps/linkerbot-arm-python` |
-| `linkerbot-arm-ros2-sdk` | https://github.com/linker-bot/linkerbot-arm-ros2-sdk | `src/linkerbot-arm-ros2` |
-
-固定提交以 `git submodule status` 为准。
-
-## 获取与更新
-
-新机器：
-
-```bash
-git clone --recurse-submodules <本仓库地址>
+```text
+linkerbot_ws/
+├── fdpose/                  视觉定位与模型资产（Git 子模块）
+├── linkerbot-deps/           A7 Python SDK 与 CAN 通信库（Git 子模块）
+├── src/linkerbot-arm-ros2/   可选的 ROS 2 关节驱动（Git 子模块）
+├── tools/                   A7 调试脚本
+└── docs/                    CAN 映射与 Spark 部署说明
 ```
 
-已经克隆过：
+## 检出默认链路
+
+克隆主仓库后，在工作区根目录初始化 SDK、通信库和视觉子模块。运行 `git lfs version` 确认 Git LFS 已安装，再拉取视觉权重。
 
 ```bash
-git submodule update --init --recursive          # 检出记录的提交
-git submodule update --remote --recursive        # 跟随各上游 main（需自行验证）
+git submodule update --init --recursive -- \
+  linkerbot-deps/linkerbot-transport linkerbot-deps/linkerbot-arm-python fdpose
+git -C fdpose lfs pull
 ```
 
-## 运行环境
+主仓库固定子模块提交。用 `git submodule status` 检查版本。Spark 上的 FoundationPose 源码和上游权重按 [视觉部署步骤](docs/spark-deployment.md#视觉验证)准备。
 
-上游文档要求 ROS2 与 SDK 组合严格对应：
+## A7 首次检查
 
-| 系统 | ROS2 | Python |
-| --- | --- | --- |
-| Ubuntu 22.04 | Humble | 3.10 |
-| Ubuntu 24.04 | Jazzy | 3.12 |
-
-pip 依赖必须装进**用系统解释器创建**、带 `--system-site-packages` 的 venv，
-这样 `rclpy`（APT 安装、绑定系统 Python）与 `linkerbot_arm`（pip 安装）才能同时导入：
+在 Spark 上按 USB 端口核对右臂的当前 CAN 接口，并设为 `A7_CAN`。接口编号会变化。确认臂已失能且接口空闲，再执行下面的命令。接线见 [CAN 映射](docs/hardware-can-map.md)，环境和接口检查见 [Spark 部署与验收](docs/spark-deployment.md#a7-sdk-环境)。
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-/usr/bin/python3 -m venv --system-site-packages ~/.venvs/linkerbot-arm-jazzy
-source ~/.venvs/linkerbot-arm-jazzy/bin/activate
-
-# 约束文件来自当前工作区里的 ROS2 仓库
-ARM_CONSTRAINTS=$(python src/linkerbot-arm-ros2/scripts/check_ros_environment.py --print-constraints)
-python -m pip install --upgrade -c "$ARM_CONSTRAINTS" 'pip<26' setuptools wheel 'packaging>=24.2'
-python -m pip install -c "$ARM_CONSTRAINTS" -e './linkerbot-deps/linkerbot-transport[can]'
-python -m pip install -c "$ARM_CONSTRAINTS" -e ./linkerbot-deps/linkerbot-arm-python
-python src/linkerbot-arm-ros2/scripts/check_ros_environment.py
+A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
+: "${A7_CAN:?请先设置已核实的右臂接口}"
+"$A7_PY" tools/arm_probe.py --can "$A7_CAN" --side right
 ```
 
-`ros-jazzy-pinocchio`（或 `ros-humble-pinocchio`）由 APT 提供，**不要**再装 SDK 的
-`[kinetix]` extra，否则会与 APT 的 Pinocchio / NumPy 版本冲突。
-
-## 构建与启动
+检查 TCP、七轴反馈和使能状态。用本次探测获得的位姿，或现场审核过的 TCP 目标，替换下面六个参数后执行预检。`X Y Z` 单位为米，`RX RY RZ` 单位为弧度。
 
 ```bash
-cd <工作区根目录>
-source /opt/ros/jazzy/setup.bash
-source ~/.venvs/linkerbot-arm-jazzy/bin/activate
-
-python /usr/bin/colcon build --packages-select linker_arm_ros2 --symlink-install
-head -n 1 install/linker_arm_ros2/lib/linker_arm_ros2/arm_node   # 必须指向 venv 的 python
-source install/setup.bash
-
-ros2 launch linker_arm_ros2 single_arm.launch.py            # 左臂
-ros2 launch linker_arm_ros2 single_arm.launch.py side:=right # 右臂
-ros2 launch linker_arm_ros2 dual_arm.launch.py               # 双臂
+"$A7_PY" tools/goto_pose.py --can "$A7_CAN" --pose X Y Z RX RY RZ --check-only
 ```
 
-启动前确认 `src/linkerbot-arm-ros2/config/arm_config.yaml` 中的 `arm_type`、
-`left_arm` / `right_arm` 与实机 CAN 接口一致；首次上机建议 `auto_enable: false`。
+探测与预检均由 SDK 完成。重复性和回零保持见 [A7 工具说明](tools/README.md)。
 
-CAN 为经典 CAN、1 Mbit/s，Linux 上先配置链路：
+## 视觉与分拣
 
-```bash
-sudo ip link set can0 type can bitrate 1000000
-sudo ip link set can0 up
-```
+先在现有的 Spark 视觉环境用离线样例验证 CUDA 推理，再启动 RGB-D 相机和 `fdpose`，在同机检查 `/fdpose/pose`。该话题使用 `geometry_msgs/msg/PoseStamped`，位姿在相机光学坐标系中。具体命令和管件资产的配置方式见 [Spark 部署与验收](docs/spark-deployment.md#视觉验证)。
 
-## 本机说明
+A7 与视觉分别通过验收后，在 `src/pipe_sorting/` 实现分拣流程。先用相机到 A7 基座的标定变换生成候选 TCP 目标，完成 IK 预检，再安排不停带跟随与 O6 合手验证。
 
-当前工作区在 Windows 上维护，只用于阅读和改动源码；ROS2 节点需要在 Ubuntu 上运行
-（如 DGX Spark，Ubuntu 24.04 / aarch64 / ROS2 Jazzy）。该机器上已验证：
-`check_ros_environment.py` 通过、6 组 URDF FK 正常、`colcon build` 成功、
-`arm_node` shebang 指向 venv、无硬件测试 323 项通过。
+## 可选 ROS 2 关节驱动
+
+需要关节话题、关节目标流或驱动服务时，按 [Linkerbot ROS 2 文档](src/linkerbot-arm-ros2/README_zh.md) 单独初始化和构建 `src/linkerbot-arm-ros2`。使用 A7 SDK 环境内的 Python 运行系统 `colcon`，并用 `--base-paths src --packages-select linker_arm_ros2` 限定构建范围。同一 CAN 接口只由一个控制进程占用。启动前核对臂侧和 CAN 映射，并使用 `auto_enable: false` 做首次检查。

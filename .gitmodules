@@ -7,3 +7,6 @@
 [submodule "src/linkerbot-arm-ros2"]
 	path = src/linkerbot-arm-ros2
 	url = https://github.com/linker-bot/linkerbot-arm-ros2-sdk.git
+[submodule "fdpose"]
+	path = fdpose
+	url = https://github.com/changchuanyong/fdpose_gj.git
