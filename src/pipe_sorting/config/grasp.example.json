@@ -1,0 +1,26 @@
+{
+  "stationary_fixture_validated": false,
+  "hardware": {
+    "arm_can": "",
+    "hand_can": "",
+    "hand_serial": "",
+    "tcp_offset_m": [],
+    "workspace_min_m": [],
+    "workspace_max_m": [],
+    "pregrasp_offset_m": [],
+    "lift_height_m": null,
+    "hand_open_percent": [],
+    "hand_close_percent": [],
+    "hand_current_limits_raw": [],
+    "contact_current_rise_raw": null,
+    "contact_gap_percent": null
+  },
+  "observation": {
+    "candidate_topic": "/pipe_sorting/candidate_tcp",
+    "target_topic": "/pipe_sorting/target_base",
+    "min_lift_m": null,
+    "position_tolerance_m": 0.005,
+    "angle_tolerance_rad": 0.12,
+    "lateral_tolerance_m": 0.02
+  }
+}

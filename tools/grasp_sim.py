@@ -40,14 +40,12 @@ def main() -> int:
         return 2
 
     sys.path.insert(0, str(ROOT / "src/pipe_sorting"))
+    from pipe_sorting.grasp_cycle import run_cycle
     from pipe_sorting.mujoco_grasp import SimBackend
 
     try:
         backend = SimBackend(model_path)
-        for phase in ("prepare", "open_hand", "approach", "descend", "close_hand", "lift"):
-            getattr(backend, phase)()
-            print(f"{phase}: ok at t={backend.data.time:.2f}s", file=sys.stderr)
-        evidence = backend.verify_lift()
+        evidence = run_cycle(backend)["evidence"]["verify_lift"]
     except (RuntimeError, ValueError) as error:
         print(f"Grasp sequence failed: {error}", file=sys.stderr)
         return 1

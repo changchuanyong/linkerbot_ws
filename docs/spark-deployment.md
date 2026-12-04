@@ -158,7 +158,7 @@ export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_d
 "$SIM_PY" -m mujoco.viewer --mjcf="$A7_O6_MJCF"
 ```
 
-2026-12-03 在 `spark-d842` 的独立临时环境用 ARM64 Python 3.12.3 和 MuJoCo 3.17.0 加载通过。模型来自提交 `ea57a124dcf69206755c8a0ffc88b1ecfb2508b0`，报告 `nq=43, nv=42, nu=26, nbody=74, ngeom=308`。左右 A7 各有 7 个电机，左右 O6 各有 6 个，DN110 通过自由关节连接。EGL 在 `t=0` 渲染出一帧 320×240 RGB 图像。交互式 Viewer 仍待验证；固定初始位姿的接近 → 合手 → 提起序列已在本机 Windows（Python 3.12.14、MuJoCo 3.17.0）用 `tools/grasp_sim.py` 跑通，Spark 上待复跑，证据见 [tools/README.md](../tools/README.md)。
+2026-12-03 在 `spark-d842` 的独立临时环境用 ARM64 Python 3.12.3 和 MuJoCo 3.17.0 加载通过。模型来自提交 `ea57a124dcf69206755c8a0ffc88b1ecfb2508b0`，报告 `nq=43, nv=42, nu=26, nbody=74, ngeom=308`。左右 A7 各有 7 个电机，左右 O6 各有 6 个，DN110 通过自由关节连接。EGL 在 `t=0` 渲染出一帧 320×240 RGB 图像。随后在 Spark ARM64 上用统一入口运行了固定桌面场景的完整抓取。管件上升 101.94 mm，离桌 90.06 mm，末帧桌面支撑力为 0 N，保持 0.40 s。运行结果保存在本次临时目录 `/tmp/linkerbot-grasp-cycle.CffpkR9O/sim.json`。
 
 该参考仓库为 AGPL-3.0。模型资产来源的授权状态仍待确认，确认前保留独立检出。
 
@@ -186,20 +186,26 @@ A7_CONSTRAINTS="$PWD/third_party/linkerbot-arm-python/constraints/ros-jazzy.txt"
 "$A7_PY" tools/hand_probe.py --can "$HAND_CAN"
 ```
 
-身份行应给出 `型号=O6`、侧别、序列号和固件，与[接线记录](hardware-can-map.md)中的 SN 对应。确认手部周围无遮挡后，再做一次小幅闭合。
+身份行应给出 `型号=O6`、侧别、序列号和固件，与[接线记录](hardware-can-map.md)中的 SN 对应。手指测试采用六轴统一的绝对百分比。屈曲轴的 0% 接近屈曲端，100% 接近伸展端，拇指外展轴按自己的行程映射。确认起始姿态和周围净空后再设置目标值。
 
 ```bash
-"$A7_PY" tools/hand_probe.py --can "$HAND_CAN" --close-test --percent 10
+"$A7_PY" tools/hand_probe.py --can "$HAND_CAN" --close-test --percent "${HAND_TARGET_PERCENT:?请填写已核对的绝对目标指位}"
 ```
 
-闭合测试会下发百分比角度、等待稳定、读回角度，然后恢复到起始角。起始角读不到百分比表示时脚本跳过恢复并退出 `4`，此时手指停在闭合位置，需要人工确认。O6 的抓取力度、合手时序与不停带方案都还没有验证，分拣流程里不要调用手。
+闭合测试会下发百分比角度、等待稳定、读回角度，然后恢复到起始角。起始角读不到百分比表示时脚本跳过恢复并退出 `4`，此时手指停在闭合位置，需要人工确认。O6 的开合姿态、电流限值和接触阈值需要按现场手和管件标定。
 
 ## 分拣接入
 
-按 [`src/pipe_sorting/README.md`](../src/pipe_sorting/README.md) 配置桥接。它将 `/fdpose/pose` 变换并发布为 `/pipe_sorting/candidate_tcp`，可选地读 A7 反馈并运行 IK/FK 检查。当前没有任何机械臂运动或 O6 合手命令。不停带拦截需要估计输送带速度、视觉延迟并预测抓取时刻的目标位置；未完成这些验证前不能自动追踪抓取。
+视觉桥把 `/fdpose/pose` 转成同一时间戳的 TCP 候选和管件原点。使用单独的抓取进程时关闭桥的 `arm_ik_precheck`，由抓取进程访问两路 CAN。实机需先完成静态台架标定和整条路径的现场检查。[抓取程序、预检与执行步骤](../src/pipe_sorting/README.md)
 
 ## 2026-12-03 Spark 验收记录
 
 - A7 的固定 SDK 及 CAN 通信库版本与主仓库一致。右臂 URDF 离线 FK→IK→FK 的 TCP 位置误差为 0.021 mm。旧接口 `can0` 探测回包 0/7。右臂记录的 USB `3-1.3` 对应 `can2`，接口状态为 `DOWN`。七轴反馈、TCP 实读及 `--check-only` 待现场拉起接口后进行。
 - FoundationPose 离线 `mustard0` 产生 737 帧有限位姿。固定的 `fdpose` 提交 `b0aeee8` 与 Orbbec v1.5.21 在临时依赖目录中构建通过。Gemini 335L 读取到 30 组 1280×720 对齐 RGB-D，采集时间戳递增。
 - 隔离 ROS 域上合成位姿的 `/fdpose/pose` 收发为 10/10。实机视觉节点出现 4 秒 RGB-D 配对超时，收到 0 条实时位姿。插座权重在取流诊断中也未检出目标。实时验收需要稳定取流和与资产匹配的实物。Spark 首轮现场日志位于 `/tmp/linkerbot-orbbec.i6bnXoKZ/live.JyPNZ8cr/`。
+
+## 2026-12-04 Spark 抓取回归
+
+在 `spark-d842` 的独立目录构建并安装当前工作区的 `pipe_sorting`。ROS 2 Jazzy 环境通过 23 项测试。隔离 ROS 域中的合成视觉和假 A7/O6 跑通了预检、抬升验高、原位回放和松手。余下 1 项在 MuJoCo 3.17.0 环境通过。仿真入口另一次完整运行测得 DN110 上升 101.94 mm、离桌 90.06 mm、稳定保持 0.40 s，末帧桌面支撑力为 0 N。实机运动与真实相机观测仍待现场验收。
+
+本次 Spark 日志在 `/tmp/linkerbot-jazzy-grasp.Q1L7t9si/`，包括 `build.log`、`jazzy-tests.log`、`mujoco-test.log` 和 `sim.json`。

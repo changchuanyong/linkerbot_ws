@@ -145,8 +145,8 @@ touch tools/.hold_stop
 # 只读：身份 + 关节角 + 故障字节
 "$PY" tools/hand_probe.py --can "$HAND_CAN"
 
-# 小幅闭合再恢复（手指会动，先清空手部周围）
-"$PY" tools/hand_probe.py --can "$HAND_CAN" --close-test --percent 10
+# 绝对指位再恢复（手指会动，先清空手部周围）
+"$PY" tools/hand_probe.py --can "$HAND_CAN" --close-test --percent "${HAND_TARGET_PERCENT:?请填写已核对的绝对目标指位}"
 ```
 
 手没有使能/失能，通电即保持位置。`--close-test` 先倒计时再下发百分比角，稳定后读回，然后恢复起始角；起始角缺百分比表示时跳过恢复并退出 `4`，手指会停在闭合位置。退出码：`0` 成功 / `2` 参数或未装 SDK / `3` 通信或指令失败 / `4` 读取失败或无法恢复 / `5` 发现失败 / `130` 中断。

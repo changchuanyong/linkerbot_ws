@@ -12,6 +12,7 @@
     target_from_tcp: []
     pose_topic: "/fdpose/pose"
     candidate_topic: "/pipe_sorting/candidate_tcp"
+    target_topic: "/pipe_sorting/target_base"
     status_topic: "/pipe_sorting/status"
     max_pose_age_sec: 0.5
     future_stamp_tolerance_sec: 0.05

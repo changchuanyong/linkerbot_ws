@@ -6,7 +6,7 @@ A7 管件分拣工作区。视觉与机械臂控制部署在同一台 DGX Spark 
 linkerbot_ws/
 ├── fdpose/                  视觉定位与模型资产（Git 子模块）
 ├── third_party/             固定版本的硬件 SDK、可选驱动和仿真参考（Git 忽略）
-├── src/pipe_sorting/         fdpose 位姿桥接与只读 IK 预检
+├── src/pipe_sorting/         fdpose 位姿桥接、仿真与实机抓取
 ├── config/local/            本机配置与驱动补丁（按需创建，Git 忽略）
 ├── tools/                   A7 与 O6 调试脚本
 └── docs/                    CAN 映射与 Spark 部署说明
@@ -49,7 +49,7 @@ A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
 
 先在现有的 Spark 视觉环境用离线样例验证 CUDA 推理，再启动 RGB-D 相机和 `fdpose`，在同机检查 `/fdpose/pose`。该话题使用 `geometry_msgs/msg/PoseStamped`，位姿在相机光学坐标系中。具体命令和管件资产的配置方式见 [Spark 部署与验收](docs/spark-deployment.md#视觉验证)。
 
-`src/pipe_sorting/` 已提供 `/fdpose/pose` 到 A7 基座 TCP 候选的 ROS 2 桥接，以及可选的 SDK 只读 IK/FK 预检。接入前必须填写并验证相机外参、目标到 TCP 变换及相机工具 TCP。当前不发运动或灵巧手命令；不停带抓取还需解决目标未来位置预测，详见[桥接说明](src/pipe_sorting/README.md)。
+视觉桥发布 A7 基座系下同一采集时刻的 TCP 候选和管件原点。独立的抓取程序可在 MuJoCo 中运行，也可使用现场标定的配置驱动右 A7/O6 在静止工位提管、验证并放回。实机入口默认预检，显式传入 `--execute` 才进入动作阶段。[运行方式与现场配置](src/pipe_sorting/README.md)
 
 ## A7 + O6 MuJoCo 抓取仿真
 
@@ -82,7 +82,7 @@ SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
 python3 tools/fetch_vendor_deps.py --with-hand
 ```
 
-只读核对与小幅闭合测试见 [Spark 部署说明](docs/spark-deployment.md#灵巧手-o6)。手的接口按 USB 端口单独核对，`tools/hand_probe.py --can` 只扫指定总线。O6 尚未接入分拣流程。
+只读核对与绝对指位测试见 [Spark 部署说明](docs/spark-deployment.md#灵巧手-o6)。手的接口按 USB 端口单独核对，`tools/hand_probe.py --can` 只扫指定总线。固定工位抓取通过 O6 读取夹持时的指位和电流。
 
 ## 可选 ROS 2 关节驱动
 

@@ -10,6 +10,7 @@ import math
 
 import rclpy
 from geometry_msgs.msg import PoseStamped
+from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
@@ -17,7 +18,7 @@ from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
 
 from .geometry import (
-    candidate_tcp_transform,
+    multiply,
     pose_to_transform,
     quaternion_to_zyx_euler,
     transform_to_pose,
@@ -31,17 +32,19 @@ class PoseToArmBridge(Node):
         super().__init__("pipe_sorting_pose_bridge")
         self.declare_parameter("pose_topic", "/fdpose/pose")
         self.declare_parameter("candidate_topic", "/pipe_sorting/candidate_tcp")
+        self.declare_parameter("target_topic", "/pipe_sorting/target_base")
         self.declare_parameter("status_topic", "/pipe_sorting/status")
         self.declare_parameter("base_frame", "Base_Link")
         self.declare_parameter("expected_camera_frame", "")
-        self.declare_parameter("base_from_camera", [])
-        self.declare_parameter("target_from_tcp", [])
+        # rclpy infers BYTE_ARRAY from [] and otherwise rejects calibrated double arrays.
+        self.declare_parameter("base_from_camera", [], ParameterDescriptor(dynamic_typing=True))
+        self.declare_parameter("target_from_tcp", [], ParameterDescriptor(dynamic_typing=True))
         self.declare_parameter("calibration_validated", False)
         self.declare_parameter("max_pose_age_sec", 0.5)
         self.declare_parameter("future_stamp_tolerance_sec", 0.05)
         self.declare_parameter("arm_ik_precheck", False)
         self.declare_parameter("can_interface", "")
-        self.declare_parameter("arm_tcp_offset_m", [])
+        self.declare_parameter("arm_tcp_offset_m", [], ParameterDescriptor(dynamic_typing=True))
         self.declare_parameter("max_joint_delta_rad", 0.5)
         self.declare_parameter("max_feedback_age_sec", 0.25)
         self.declare_parameter("ik_check_rate_hz", 2.0)
@@ -104,6 +107,9 @@ class PoseToArmBridge(Node):
         )
         self._candidate_pub = self.create_publisher(
             PoseStamped, str(self.get_parameter("candidate_topic").value), output_qos
+        )
+        self._target_pub = self.create_publisher(
+            PoseStamped, str(self.get_parameter("target_topic").value), output_qos
         )
         self._status_pub = self.create_publisher(
             String, str(self.get_parameter("status_topic").value), 10
@@ -169,24 +175,25 @@ class PoseToArmBridge(Node):
                     message.pose.orientation.w,
                 ),
             )
-            base_from_tcp = candidate_tcp_transform(
-                self._base_from_camera, camera_from_target, self._target_from_tcp
-            )
+            base_from_target = multiply(self._base_from_camera, camera_from_target)
+            base_from_tcp = multiply(base_from_target, self._target_from_tcp)
             position, quaternion = transform_to_pose(base_from_tcp)
         except (TypeError, ValueError, OverflowError) as error:
             self._status(f"rejected:invalid_pose:{error}")
             return
 
-        candidate = PoseStamped()
-        # Copy timestamp fields explicitly; sharing the source Header object can
-        # mutate the received message when frame_id is rewritten.
-        candidate.header.stamp.sec = message.header.stamp.sec
-        candidate.header.stamp.nanosec = message.header.stamp.nanosec
-        candidate.header.frame_id = self._base_frame
-        candidate.pose.position.x, candidate.pose.position.y, candidate.pose.position.z = position
-        (candidate.pose.orientation.x, candidate.pose.orientation.y,
-         candidate.pose.orientation.z, candidate.pose.orientation.w) = quaternion
-        self._candidate_pub.publish(candidate)
+        for publisher, (xyz, xyzw) in (
+            (self._target_pub, transform_to_pose(base_from_target)),
+            (self._candidate_pub, (position, quaternion)),
+        ):
+            output = PoseStamped()
+            output.header.stamp.sec = message.header.stamp.sec
+            output.header.stamp.nanosec = message.header.stamp.nanosec
+            output.header.frame_id = self._base_frame
+            output.pose.position.x, output.pose.position.y, output.pose.position.z = xyz
+            (output.pose.orientation.x, output.pose.orientation.y,
+             output.pose.orientation.z, output.pose.orientation.w) = xyzw
+            publisher.publish(output)
         self._latest_target = (
             position + quaternion_to_zyx_euler(quaternion), stamp_ns
         )

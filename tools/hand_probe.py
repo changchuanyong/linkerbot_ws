@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""O6 灵巧手探测：发现、读取身份与关节角，可选一次小幅闭合测试。
+"""O6 灵巧手探测：发现、读取身份与关节角，可选一次绝对指位测试。
 
 默认**不运动**。只有显式给 ``--close-test`` 才会下发一次闭合指令，随后恢复到
 起始角度。手没有"使能/失能"之分，通电即保持位置，所以脚本不做使能管理。
@@ -12,7 +12,7 @@
     # 阶段 0：只读，握手身份 + 读一次角度和故障字节
     python tools/hand_probe.py --can can2
 
-    # 阶段 1：小幅闭合再复位（手指会动，先清空手部周围）
+    # 阶段 1：绝对指位再复位（手指会动，先清空手部周围）
     python tools/hand_probe.py --can can2 --close-test --percent 10
 """
 
@@ -115,12 +115,12 @@ def run(args) -> int:
             return EXIT_OK
 
         target = args.percent if args.percent is not None else 10.0
-        print(f"{args.countdown:.0f} s 后闭合到 {target:g}%，Ctrl+C 可中断")
+        print(f"{args.countdown:.0f} s 后将各轴移动到 {target:g}%，Ctrl+C 可中断")
         _countdown(args.countdown)
         hand.set_percent_angles([target] * len(start.raw))
         time.sleep(args.hold)
         closed = hand.get_angles(timeout=args.timeout)
-        print(f"闭合后 raw：{_format(closed.raw)}")
+        print(f"到位读数 raw：{_format(closed.raw)}")
 
         restore = list(start.percent)
         if any(value is None for value in restore):
@@ -157,7 +157,7 @@ def main(argv=None) -> int:
                         help="侧别；默认 auto 使用身份读取结果")
     parser.add_argument("--timeout", type=float, default=1.0, help="单次读取超时 s")
     parser.add_argument("--close-test", action="store_true", help="执行一次闭合→恢复测试")
-    parser.add_argument("--percent", type=float, default=None, help="闭合目标百分比，默认 10")
+    parser.add_argument("--percent", type=float, default=None, help="各轴绝对目标百分比，默认 10；屈曲轴越小越弯")
     parser.add_argument("--countdown", type=float, default=5.0, help="动作前倒计时 s")
     parser.add_argument("--hold", type=float, default=1.0, help="动作后等待稳定 s")
     args = parser.parse_args(argv)
