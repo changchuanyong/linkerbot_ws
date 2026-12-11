@@ -24,3 +24,9 @@ __pycache__/
 *.swp
 *~
 .DS_Store
+
+# Spark field calibration, recordings and captured images
+/Log/
+/camera_calibration/
+/camera_captures/
+/Live Orbbec RGB-D *screenshot*.png
