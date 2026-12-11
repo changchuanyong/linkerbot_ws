@@ -1,5 +1,7 @@
 # A7 调试工具
 
+相机、手眼标定与管件抓取工具见 [Spark 工具说明](README.spark.md)。
+
 在 Spark 的工作区根目录加载 Jazzy 和 A7 SDK 环境。按 USB 路径核对 [CAN 接线与接口](../docs/spark-deployment.md#核对右臂接口)，再设置 `A7_CAN`。同一条 CAN 总线由一个控制进程使用。
 
 ```bash

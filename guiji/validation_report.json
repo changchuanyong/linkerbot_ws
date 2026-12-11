@@ -1,0 +1,66 @@
+[
+  {
+    "model": "dn110mm-U009",
+    "convex_parts": 1521,
+    "volume_ratio": 1.0755176704109408,
+    "cavity_samples": 2399,
+    "blocked_samples": 0,
+    "simulation_steps": 500
+  },
+  {
+    "model": "dn110mm-U030",
+    "convex_parts": 700,
+    "volume_ratio": 1.0967007250204257,
+    "cavity_samples": 3354,
+    "blocked_samples": 0,
+    "simulation_steps": 500
+  },
+  {
+    "model": "dn110mm-U031",
+    "convex_parts": 513,
+    "volume_ratio": 1.0227088785153993,
+    "cavity_samples": 3118,
+    "blocked_samples": 0,
+    "simulation_steps": 500
+  },
+  {
+    "model": "dn110mm-U033",
+    "convex_parts": 636,
+    "volume_ratio": 1.0678681251294626,
+    "cavity_samples": 2600,
+    "blocked_samples": 0,
+    "simulation_steps": 500
+  },
+  {
+    "model": "dn50mm-U010",
+    "convex_parts": 1314,
+    "volume_ratio": 1.057623581609227,
+    "cavity_samples": 2095,
+    "blocked_samples": 0,
+    "simulation_steps": 500
+  },
+  {
+    "model": "dn50mm-U014",
+    "convex_parts": 776,
+    "volume_ratio": 1.0560411466797193,
+    "cavity_samples": 2773,
+    "blocked_samples": 0,
+    "simulation_steps": 500
+  },
+  {
+    "model": "dn50mm-U031",
+    "convex_parts": 1328,
+    "volume_ratio": 1.055645752456263,
+    "cavity_samples": 2091,
+    "blocked_samples": 0,
+    "simulation_steps": 500
+  },
+  {
+    "model": "dn75x50mm-U004",
+    "convex_parts": 994,
+    "volume_ratio": 1.0663432556643349,
+    "cavity_samples": 2481,
+    "blocked_samples": 0,
+    "simulation_steps": 500
+  }
+]

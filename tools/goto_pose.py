@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把 A7 右臂开到一个 6D TCP 位姿，并报告到位误差。
+"""把 A7 臂（默认右臂）开到一个 6D TCP 位姿，并报告到位误差。
 
 约定
 ----
@@ -11,18 +11,24 @@
 
 用法
 ----
+    # 只读当前 TCP / 关节，不动臂
+    python tools/goto_pose.py --current
+
     # 只读现状 + 试解 IK，不动臂
     python tools/goto_pose.py --pose 0.30 -0.20 0.20 3.14 0 1.57 --check-only
 
     # 真正运动
     python tools/goto_pose.py --pose 0.30 -0.20 0.20 3.14 0 1.57
 
+    # 左臂（can1）
+    python tools/goto_pose.py --can can1 --side left --pose 0.0425 0.171 -0.504 0 0 0
+
     # 固定 IK 初值，避免 7 轴冗余导致每次构型不同
-    python tools/goto_pose.py --pose ... --seed 0 0.3 0 1.2 0 0.6 0
+    python tools/goto_pose.py --pose 0.30 -0.20 0.20 3.14 0 1.57 --seed 0 0.3 0 1.2 0 0.6 0
 
 前置
 ----
-* CAN 已配置（默认 ``can2``，1 Mbit/s）。
+* CAN 已配置（默认 ``can0``，1 Mbit/s）。
 * 同一接口没有其他控制进程在跑：不要同时运行 ``ros2 launch linker_arm_ros2``。
 * 目标位姿已经在 URDF 基座坐标系下，SDK 不做坐标变换。
 
@@ -156,18 +162,28 @@ def _format_joints(angles) -> str:
 
 def _parse_args(argv):
     parser = argparse.ArgumentParser(
-        description="A7 右臂：走到指定 6D TCP 位姿并报告到位误差",
+        description="A7 臂：走到指定 6D TCP 位姿并报告到位误差",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--pose",
         nargs=6,
         type=float,
-        required=True,
+        required=False,
+        default=None,
         metavar=("X", "Y", "Z", "RX", "RY", "RZ"),
-        help="目标位姿：米 / 弧度，外旋 ZYX，URDF 基座坐标系",
+        help="目标位姿：米 / 弧度，外旋 ZYX，URDF 基座坐标系；--current 时可省略",
+    )
+    parser.add_argument(
+        "--current", action="store_true", help="只读打印当前 TCP / 关节，不运动"
     )
     parser.add_argument("--can", default=DEFAULT_CAN, help=f"CAN 接口，默认 {DEFAULT_CAN}")
+    parser.add_argument(
+        "--side",
+        default="right",
+        choices=("left", "right"),
+        help="left 臂 61-67 / right 臂 51-57，默认 right",
+    )
     parser.add_argument(
         "--tcp",
         nargs=3,
@@ -228,7 +244,17 @@ def _parse_args(argv):
     )
     args = parser.parse_args(argv)
 
-    if not all(math.isfinite(value) for value in args.pose):
+    if args.current:
+        if args.pose is not None:
+            parser.error("--current 与 --pose 只能二选一")
+        if args.home:
+            parser.error("--current 与 --home 不能同时使用")
+        if args.check_only:
+            parser.error("--current 与 --check-only 不能同时使用")
+    elif args.pose is None:
+        parser.error("需要 --pose X Y Z RX RY RZ，或用 --current 只读")
+
+    if args.pose is not None and not all(math.isfinite(value) for value in args.pose):
         parser.error("--pose 的 6 个值必须是有限数")
     if not all(math.isfinite(value) for value in args.tcp):
         parser.error("--tcp 的 3 个值必须是有限数")
@@ -246,7 +272,7 @@ def _parse_args(argv):
         parser.error("--settle-timeout 必须为正数")
     if not 0.0 < args.max_joint_delta <= math.pi:
         parser.error("--max-joint-delta 必须在 (0, π] rad")
-    if abs(args.pose[4]) > math.pi / 2:
+    if args.pose is not None and abs(args.pose[4]) > math.pi / 2:
         print(
             f"警告：ry={args.pose[4]:.3f} 超出 [-π/2, π/2]，确认姿态定义是否一致",
             file=sys.stderr,
@@ -257,13 +283,13 @@ def _parse_args(argv):
 def _run(args, A7, Pose) -> int:
     try:
         arm = A7(
-            side="right",
+            side=args.side,
             interface_name=args.can,
             tcp_offset=list(args.tcp),
             world_frame="urdf",
         )
     except Exception as error:  # noqa: BLE001 - 连接失败需要原始原因
-        print(f"连接失败（CAN {args.can}）：{error}", file=sys.stderr)
+        print(f"连接失败（CAN {args.can} / side={args.side}）：{error}", file=sys.stderr)
         print("检查：接口名、1 Mbit/s 配置、电机供电、是否已有其他进程占用", file=sys.stderr)
         return EXIT_CONNECT
 
@@ -274,6 +300,10 @@ def _run(args, A7, Pose) -> int:
         print(f"当前 TCP: ({current_pose.x:.4f}, {current_pose.y:.4f}, {current_pose.z:.4f}, "
               f"{current_pose.rx:.4f}, {current_pose.ry:.4f}, {current_pose.rz:.4f})")
         print(f"当前关节: {_format_joints(current_angles)}")
+
+        if args.current:
+            print("--current：只读，未使能、未运动")
+            return EXIT_OK
 
         target = Pose.from_list(list(args.pose))
         limits = arm.get_joint_limits()
