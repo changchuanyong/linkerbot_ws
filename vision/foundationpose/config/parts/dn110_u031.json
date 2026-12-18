@@ -1,0 +1,11 @@
+{
+  "description": "DN110mm-U031 管件；米制网格与目标几何来自原 Spark 部署。",
+  "detector": "yolo",
+  "weights": "assets/weights/pipe_yolo/models/best_fp16.engine",
+  "class_id": 4,
+  "class_name": "中财PVC110直接",
+  "mesh": "assets/mesh/DN110_U031_detail_foundationpose_m.ply",
+  "mesh_units": "m",
+  "geometry": "config/geometry/dn110_u031_center_m.json",
+  "notes": "类别 4 与 dn110mm-U031 绑定；引擎必须与 classes.txt 的 8 类表一致，换 GPU 或 TensorRT 版本后需重建。"
+}

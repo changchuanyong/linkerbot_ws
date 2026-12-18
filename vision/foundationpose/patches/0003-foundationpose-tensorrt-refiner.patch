@@ -1,0 +1,203 @@
+diff --git a/estimater.py b/estimater.py
+index e147d56..472bb2e 100644
+--- a/estimater.py
++++ b/estimater.py
+@@ -94,7 +94,7 @@ class FoundationPose:
+     for k in self.mesh_tensors:
+       logging.info(f"Moving {k} to device {s}")
+       self.mesh_tensors[k] = self.mesh_tensors[k].to(s)
+-    if self.refiner is not None:
++    if self.refiner is not None and self.refiner.model is not None:
+       self.refiner.model.to(s)
+     if self.scorer is not None:
+       self.scorer.model.to(s)
+diff --git a/learning/training/predict_pose_refine.py b/learning/training/predict_pose_refine.py
+index fabb888..6470cb8 100644
+--- a/learning/training/predict_pose_refine.py
++++ b/learning/training/predict_pose_refine.py
+@@ -10,6 +10,7 @@
+ import functools
+ import os,sys,kornia
+ import time
++from contextlib import contextmanager
+ code_dir = os.path.dirname(os.path.realpath(__file__))
+ sys.path.append(f'{code_dir}/../../')
+ import numpy as np
+@@ -132,19 +133,40 @@ class PoseRefinePredictor:
+     logging.info(f"self.cfg: \n {OmegaConf.to_yaml(self.cfg)}")
+
+     self.dataset = PoseRefinePairH5Dataset(cfg=self.cfg, h5_file='', mode='test')
+-    self.model = RefineNet(cfg=self.cfg, c_in=self.cfg['c_in']).cuda()
+-
+-    logging.info(f"Using pretrained model from {ckpt_dir}")
+-    ckpt = torch.load(ckpt_dir)
+-    if 'model' in ckpt:
+-      ckpt = ckpt['model']
+-    self.model.load_state_dict(ckpt)
+-
+-    self.model.cuda().eval()
++    engine_path = os.environ.get('FDPOSE_REFINE_ENGINE')
++    if engine_path:
++      from fdpose_perception.foundationpose_refine_trt import FoundationPoseRefineTRT
++      self.trt_model = FoundationPoseRefineTRT(engine_path)
++      self.model = None
++    else:
++      self.trt_model = None
++      self.model = RefineNet(cfg=self.cfg, c_in=self.cfg['c_in']).cuda()
++      logging.info(f"Using pretrained model from {ckpt_dir}")
++      ckpt = torch.load(ckpt_dir)
++      if 'model' in ckpt:
++        ckpt = ckpt['model']
++      self.model.load_state_dict(ckpt)
++      self.model.cuda().eval()
+     logging.info("init done")
+     self.last_trans_update = None
+     self.last_rot_update = None
+-
++    self.profile_tracking = False
++    self.profile_events = {}
++    self.clear_cuda_cache = True
++    self.profile_cache_ms = 0.0
++
++
++  @contextmanager
++  def profile_stage(self, name):
++    if not self.profile_tracking:
++      yield
++      return
++    start = torch.cuda.Event(enable_timing=True)
++    end = torch.cuda.Event(enable_timing=True)
++    start.record()
++    yield
++    end.record()
++    self.profile_events.setdefault(name, []).append((start, end))
+
+   @torch.inference_mode()
+   def predict(self, rgb, depth, K, ob_in_cams, xyz_map, normal_map=None, get_vis=False, mesh=None, mesh_tensors=None, glctx=None, mesh_diameter=None, iteration=5):
+@@ -153,6 +175,9 @@ class PoseRefinePredictor:
+     @ob_in_cams: np array (N,4,4)
+     '''
+     torch.set_default_tensor_type('torch.cuda.FloatTensor')
++    if self.profile_tracking:
++      self.profile_events = {}
++      self.profile_cache_ms = 0.0
+     logging.info(f'ob_in_cams:{ob_in_cams.shape}')
+     tf_to_center = np.eye(4)
+     ob_centered_in_cams = ob_in_cams
+@@ -181,59 +206,71 @@ class PoseRefinePredictor:
+
+     for _ in range(iteration):
+       logging.info("making cropped data")
+-      pose_data = make_crop_data_batch(self.cfg.input_resize, B_in_cams, mesh_centered, rgb_tensor, depth_tensor, K, crop_ratio=crop_ratio, normal_map=normal_map, xyz_map=xyz_map_tensor, cfg=self.cfg, glctx=glctx, mesh_tensors=mesh_tensors, dataset=self.dataset, mesh_diameter=mesh_diameter)
++      with self.profile_stage("refine_crop_render"):
++        pose_data = make_crop_data_batch(self.cfg.input_resize, B_in_cams, mesh_centered, rgb_tensor, depth_tensor, K, crop_ratio=crop_ratio, normal_map=normal_map, xyz_map=xyz_map_tensor, cfg=self.cfg, glctx=glctx, mesh_tensors=mesh_tensors, dataset=self.dataset, mesh_diameter=mesh_diameter)
+       B_in_cams = []
+       for b in range(0, pose_data.rgbAs.shape[0], bs):
+-        A = torch.cat([pose_data.rgbAs[b:b+bs].cuda(), pose_data.xyz_mapAs[b:b+bs].cuda()], dim=1).float()
+-        B = torch.cat([pose_data.rgbBs[b:b+bs].cuda(), pose_data.xyz_mapBs[b:b+bs].cuda()], dim=1).float()
+-        logging.info("forward start")
+-        with torch.cuda.amp.autocast(enabled=self.amp):
+-          output = self.model(A,B)
+-        for k in output:
+-          output[k] = output[k].float()
+-        logging.info("forward done")
+-        if self.cfg['trans_rep']=='tracknet':
+-          if not self.cfg['normalize_xyz']:
+-            trans_delta = torch.tanh(output["trans"])*trans_normalizer
++        with self.profile_stage("refine_network"):
++          A = torch.cat([pose_data.rgbAs[b:b+bs].cuda(), pose_data.xyz_mapAs[b:b+bs].cuda()], dim=1).float()
++          B = torch.cat([pose_data.rgbBs[b:b+bs].cuda(), pose_data.xyz_mapBs[b:b+bs].cuda()], dim=1).float()
++          logging.info("forward start")
++          if self.trt_model is not None:
++            output = self.trt_model(A, B)
++          else:
++            with torch.cuda.amp.autocast(enabled=self.amp):
++              output = self.model(A,B)
++        with self.profile_stage("refine_pose_update"):
++          for k in output:
++            output[k] = output[k].float()
++          logging.info("forward done")
++          if self.cfg['trans_rep']=='tracknet':
++            if not self.cfg['normalize_xyz']:
++              trans_delta = torch.tanh(output["trans"])*trans_normalizer
++            else:
++              trans_delta = output["trans"]
++
++          elif self.cfg['trans_rep']=='deepim':
++            def project_and_transform_to_crop(centers):
++              uvs = (pose_data.Ks[b:b+bs]@centers.reshape(-1,3,1)).reshape(-1,3)
++              uvs = uvs/uvs[:,2:3]
++              uvs = (pose_data.tf_to_crops[b:b+bs]@uvs.reshape(-1,3,1)).reshape(-1,3)
++              return uvs[:,:2]
++
++            rot_delta = output["rot"]
++            z_pred = output['trans'][:,2]*pose_data.poseA[b:b+bs][...,2,3]
++            uvA_crop = project_and_transform_to_crop(pose_data.poseA[b:b+bs][...,:3,3])
++            uv_pred_crop = uvA_crop + output['trans'][:,:2]*self.cfg['input_resize'][0]
++            uv_pred = transform_pts(uv_pred_crop, pose_data.tf_to_crops[b:b+bs].inverse().cuda())
++            center_pred = torch.cat([uv_pred, torch.ones((len(rot_delta),1), dtype=torch.float, device='cuda')], dim=-1)
++            center_pred = (pose_data.Ks[b:b+bs].inverse().cuda()@center_pred.reshape(len(rot_delta),3,1)).reshape(len(rot_delta),3) * z_pred.reshape(len(rot_delta),1)
++            trans_delta = center_pred-pose_data.poseA[b:b+bs][...,:3,3]
++
+           else:
+             trans_delta = output["trans"]
+
+-        elif self.cfg['trans_rep']=='deepim':
+-          def project_and_transform_to_crop(centers):
+-            uvs = (pose_data.Ks[b:b+bs]@centers.reshape(-1,3,1)).reshape(-1,3)
+-            uvs = uvs/uvs[:,2:3]
+-            uvs = (pose_data.tf_to_crops[b:b+bs]@uvs.reshape(-1,3,1)).reshape(-1,3)
+-            return uvs[:,:2]
+-
+-          rot_delta = output["rot"]
+-          z_pred = output['trans'][:,2]*pose_data.poseA[b:b+bs][...,2,3]
+-          uvA_crop = project_and_transform_to_crop(pose_data.poseA[b:b+bs][...,:3,3])
+-          uv_pred_crop = uvA_crop + output['trans'][:,:2]*self.cfg['input_resize'][0]
+-          uv_pred = transform_pts(uv_pred_crop, pose_data.tf_to_crops[b:b+bs].inverse().cuda())
+-          center_pred = torch.cat([uv_pred, torch.ones((len(rot_delta),1), dtype=torch.float, device='cuda')], dim=-1)
+-          center_pred = (pose_data.Ks[b:b+bs].inverse().cuda()@center_pred.reshape(len(rot_delta),3,1)).reshape(len(rot_delta),3) * z_pred.reshape(len(rot_delta),1)
+-          trans_delta = center_pred-pose_data.poseA[b:b+bs][...,:3,3]
+-
+-        else:
+-          trans_delta = output["trans"]
+-
+-        if self.cfg['rot_rep']=='axis_angle':
+-          rot_mat_delta = torch.tanh(output["rot"])*self.cfg['rot_normalizer']
+-          rot_mat_delta = so3_exp_map(rot_mat_delta).permute(0,2,1)
+-        elif self.cfg['rot_rep']=='6d':
+-          rot_mat_delta = rotation_6d_to_matrix(output['rot']).permute(0,2,1)
+-        else:
+-          raise RuntimeError
+-
+-        if self.cfg['normalize_xyz']:
+-          trans_delta *= (mesh_diameter/2)
+-
+-        B_in_cam = egocentric_delta_pose_to_pose(pose_data.poseA[b:b+bs], trans_delta=trans_delta, rot_mat_delta=rot_mat_delta)
+-        B_in_cams.append(B_in_cam)
++          if self.cfg['rot_rep']=='axis_angle':
++            rot_mat_delta = torch.tanh(output["rot"])*self.cfg['rot_normalizer']
++            rot_mat_delta = so3_exp_map(rot_mat_delta).permute(0,2,1)
++          elif self.cfg['rot_rep']=='6d':
++            rot_mat_delta = rotation_6d_to_matrix(output['rot']).permute(0,2,1)
++          else:
++            raise RuntimeError
++
++          if self.cfg['normalize_xyz']:
++            trans_delta *= (mesh_diameter/2)
++
++          B_in_cam = egocentric_delta_pose_to_pose(pose_data.poseA[b:b+bs], trans_delta=trans_delta, rot_mat_delta=rot_mat_delta)
++          B_in_cams.append(B_in_cam)
+
+       B_in_cams = torch.cat(B_in_cams, dim=0).reshape(len(ob_in_cams),4,4)
+
+     B_in_cams_out = B_in_cams@torch.tensor(tf_to_center[None], device='cuda', dtype=torch.float)
+-    torch.cuda.empty_cache()
++    if self.clear_cuda_cache:
++      if self.profile_tracking:
++        cache_started = time.perf_counter()
++        torch.cuda.empty_cache()
++        self.profile_cache_ms = (time.perf_counter() - cache_started) * 1000
++      else:
++        torch.cuda.empty_cache()
+     self.last_trans_update = trans_delta
+     self.last_rot_update = rot_mat_delta

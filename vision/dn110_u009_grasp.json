@@ -1,0 +1,91 @@
+{
+  "object_id": "dn110mm-U009",
+  "part": "dn110_u009",
+  "class_id": 5,
+  "class_name": "中财PVC110直弯",
+  "units": "m",
+  "description": "U009 CAD and library use the same axes. Library origin is at the bottom bounds center. FoundationPose target is at the CAD bounds center. T_A_B maps coordinates in B into A.",
+  "T_object_cad_m": [
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      1.0,
+      0.0,
+      0.04301725101470947
+    ],
+    [
+      0.0,
+      0.0,
+      1.0,
+      0.060499995
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "T_target_object_m": [
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0,
+      -0.060499995
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "bounds_cad_m": [
+    [
+      -0.09249128723144531,
+      -0.11043438720703125,
+      -0.0605
+    ],
+    [
+      0.09249128723144531,
+      0.024399885177612306,
+      0.0605
+    ]
+  ],
+  "bounds_object_m": [
+    [
+      -0.09249128,
+      -0.06741714,
+      0.0
+    ],
+    [
+      0.09249128,
+      0.06741714,
+      0.12099999
+    ]
+  ],
+  "bounds_alignment_max_error_m": 7.231445317557039e-09,
+  "sha256": {
+    "vision/foundationpose/assets/mesh/cad/dn110mm-U009.PLY": "07bc85b58f075156b12023779bfd78bcc781fa9e6898ebf1aa2458fd189088df",
+    "vision/foundationpose/config/geometry/cad_dn110_u009_center_mm.json": "4cbb931480e1a51ecb009c573310f273690bb9b6e7078b8ba5d0ced385985744",
+    "guiji/dn110mm-U009_body.xml": "a313641f1eee7aff170e5e6a85db135353f3f97b74669734e37e7016377802d6"
+  },
+  "verification": "Model bounds and CAD axes checked in software. Physical camera/robot pose accuracy requires scene validation."
+}

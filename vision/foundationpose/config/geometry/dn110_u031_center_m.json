@@ -1,0 +1,33 @@
+{
+  "units": "m",
+  "frame": "pipe_center",
+  "validated": false,
+  "mesh_sha256": "d36101adeeb0f33ee90df913c51546ddb49125dd13a6627c0a7d366c22e9ae5a",
+  "description": "DN110 approximate pipe. Bounding-box center is origin; Z is tube axis; plaque faces -Y. Dimensions 0.120 x 0.120 x 0.101 m. Details estimated from photographs.",
+  "cad_to_target": [
+    [
+      1,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      1
+    ]
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "description": "dn50mm-U031 管件；原始 SOLIDWORKS 米制导出。",
+  "detector": "yolo",
+  "weights": "assets/weights/pipe_yolo/models/best_fp16.engine",
+  "class_id": 0,
+  "class_name": "中财PVC50弯头",
+  "mesh": "assets/mesh/cad/dn50mm-U031.PLY",
+  "mesh_units": "mm",
+  "geometry": "config/geometry/cad_dn50_u031_center_mm.json",
+  "notes": "目标原点取包围盒中心，轴向保持 CAD 轴向；axis-stable 的 Z 轴是否为真实管轴需按零件确认。"
+}

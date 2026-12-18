@@ -1,0 +1,13 @@
+diff --git a/Utils.py b/Utils.py
+--- a/Utils.py
++++ b/Utils.py
+@@ -718,7 +718,8 @@
+   yy = tuple(project_3d_to_2d(yy, K, ob_in_cam))
+   zz = tuple(project_3d_to_2d(zz, K, ob_in_cam))
+   line_type = cv2.LINE_AA
+-  arrow_len = 0
++  # OpenCV requires a positive tip length for arrowedLine.
++  arrow_len = 0.1
+   tmp = color.copy()
+   tmp1 = tmp.copy()
+   tmp1 = cv2.arrowedLine(tmp1, origin, xx, color=(0,0,255), thickness=thickness,line_type=line_type, tipLength=arrow_len)

@@ -1,0 +1,38 @@
+{
+  "architecture": "torchvision.convnext_tiny",
+  "pretrained_weights": "IMAGENET1K_V1",
+  "classes": [
+    "中财PVC50弯头",
+    "中财PVC50三通",
+    "中财PVC50斜三通",
+    "中财PVC75*50斜三通",
+    "中财PVC110直接",
+    "中财PVC110直弯",
+    "中财PVC110弯头",
+    "中财PVC110三通"
+  ],
+  "input_size": 224,
+  "crop_padding": 0.08,
+  "pad_value": 114,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "epoch": 1,
+  "checkpoint_sha256": "35fbe2bc13ab7a6c0508b5e7dc8fb31bfb7a9756acc39ce47d1b7f74e04ce828",
+  "onnx_sha256": "fb0d5a00707bbf476ecb34473e0f656ba26d9c09d5b7932819c26b79a9f0be05",
+  "engine_sha256": "d98c96d2c014037cd7bb7c6745f801a3f35b7bc02faf3a94c00d224370033d3e",
+  "tensorrt": "10.13.3.9.post1",
+  "precision_policy": "fp16",
+  "crop_batch": [
+    1,
+    4,
+    16
+  ]
+}

@@ -1,0 +1,34 @@
+var/
+.cache/
+__pycache__/
+*.py[cod]
+third_party/
+
+# 本地虚拟环境与工具缓存
+.venv/
+venv/
+*.egg-info/
+.ruff_cache/
+
+# colcon 构建输出
+build/
+install/
+log/
+
+# 运行时资源（体积大，不随仓库分发）
+*.mp4
+data/
+
+# 本机日志，包括第三方 SDK 的默认日志
+*.log
+OrbbecSDK.log.txt
+
+
+
+# 目标机生成的引擎构建元数据
+assets/weights/pipe_yolo/models/*.json
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
+desktop.ini

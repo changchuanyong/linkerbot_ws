@@ -1,0 +1,28 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1400' height='820' viewBox='0 0 1400 820'>
+<defs>
+ <linearGradient id='bg' x2='1' y2='1'><stop stop-color='#f4f8ff'/><stop offset='1' stop-color='#eaf7f5'/></linearGradient>
+ <linearGradient id='fast' x2='1'><stop stop-color='#13b99a'/><stop offset='1' stop-color='#34c98b'/></linearGradient>
+ <marker id='arrow' markerWidth='12' markerHeight='12' refX='10' refY='6' orient='auto'><path d='M1 1L10 6L1 11' fill='none' stroke='#7690a8' stroke-width='2.5'/></marker>
+ <style>.txt{font-family:'Segoe UI','Noto Sans CJK SC',sans-serif;fill:#17324d}.muted{font-family:'Segoe UI','Noto Sans CJK SC',sans-serif;fill:#62788e}.title{font-size:42px;font-weight:750}.head{font-size:25px;font-weight:700}.body{font-size:19px}.small{font-size:16px}</style>
+</defs>
+<rect width='1400' height='820' rx='32' fill='url(#bg)'/>
+<text x='700' y='82' text-anchor='middle' class='txt title'>FoundationPose 精修：TensorRT 更快</text>
+<text x='700' y='122' text-anchor='middle' class='muted body'>把“修正物体位姿”的神经网络换成 TensorRT FP16</text>
+<rect x='70' y='165' width='340' height='190' rx='24' fill='#fff' stroke='#c9d8e7' stroke-width='2'/>
+<rect x='185' y='198' width='110' height='65' rx='13' fill='#dbeafe' stroke='#5284b9' stroke-width='4'/><circle cx='240' cy='230' r='21' fill='#fff' stroke='#5284b9' stroke-width='5'/><circle cx='240' cy='230' r='8' fill='#65a4d8'/><path d='M201 198l14-15h42l13 15' fill='#dbeafe' stroke='#5284b9' stroke-width='4' stroke-linejoin='round'/>
+<text x='240' y='302' text-anchor='middle' class='txt head'>图像 + 深度</text><text x='240' y='333' text-anchor='middle' class='muted body'>输入数据</text>
+<path d='M425 260H495' stroke='#7690a8' stroke-width='5' marker-end='url(#arrow)'/>
+<rect x='515' y='165' width='370' height='190' rx='24' fill='#e2f8f0' stroke='#57c5a3' stroke-width='3'/>
+<rect x='651' y='194' width='98' height='73' rx='12' fill='url(#fast)'/><path d='M671 214h58v33h-58z' fill='none' stroke='#fff' stroke-width='4'/><path d='M637 207h14m-14 17h14m-14 17h14m-14 17h14m100-51h14m-14 17h14m-14 17h14m-14 17h14m-60-76v12m20-12v12m20-12v12m20-12v12m-60 73v12m20-12v12m20-12v12m20-12v12' stroke='#31a98d' stroke-width='4'/>
+<text x='700' y='302' text-anchor='middle' class='txt head'>TensorRT 精修</text><text x='700' y='333' text-anchor='middle' class='muted body'>更快修正位置和朝向</text>
+<path d='M900 260H970' stroke='#7690a8' stroke-width='5' marker-end='url(#arrow)'/>
+<rect x='990' y='165' width='340' height='190' rx='24' fill='#fff' stroke='#c9d8e7' stroke-width='2'/>
+<path d='M1160 260v-62m0 62h66m-66-62l-48 30' fill='none' stroke='#3979bd' stroke-width='7' stroke-linecap='round'/><path d='M1160 198l-8 15m8-15l8 15m58 47l-15-8m15 8l-15 8m-59-70l-2 17m2-17l11 12' fill='none' stroke='#3979bd' stroke-width='4' stroke-linecap='round'/>
+<text x='1160' y='302' text-anchor='middle' class='txt head'>输出位姿</text><text x='1160' y='333' text-anchor='middle' class='muted body'>物体的位置和朝向</text>
+<rect x='100' y='405' width='1200' height='275' rx='26' fill='#fff' stroke='#d8e3ec' stroke-width='2'/>
+<text x='150' y='455' class='txt head'>精修网络单次耗时</text><text x='1240' y='455' text-anchor='end' class='muted small'>越短越快</text>
+<text x='150' y='515' class='txt body'>原 PyTorch AMP</text><rect x='330' y='487' width='650' height='40' rx='12' fill='#a9c9e8'/><text x='1000' y='515' class='txt body'>2.88 ms</text>
+<text x='150' y='580' class='txt body'>TensorRT FP16</text><rect x='330' y='552' width='151' height='40' rx='12' fill='url(#fast)'/><text x='500' y='580' class='txt body'>0.67 ms</text>
+<rect x='1070' y='495' width='165' height='82' rx='24' fill='#e9f8f0' stroke='#77d0ad' stroke-width='2'/><text x='1152' y='530' text-anchor='middle' class='txt head'>约 4 倍</text><text x='1152' y='556' text-anchor='middle' class='muted small'>网络更快</text>
+<text x='700' y='635' text-anchor='middle' class='muted small'>这是合成数据、未开相机的网络测试；整套跟踪的实际提速还没有测。</text>
+</svg>

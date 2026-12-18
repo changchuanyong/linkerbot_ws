@@ -1,0 +1,33 @@
+{
+  "units": "mm",
+  "frame": "cad_center",
+  "validated": false,
+  "mesh_sha256": "83e9eb1b3b2766810bcb22c216baa34bb423ac2459af865baffee924432b2a42",
+  "description": "原始 SOLIDWORKS 米制导出的 CAD 坐标系；目标原点为包围盒中心，轴向保持 CAD 轴向。axis-stable 的 Z 轴是否为真实管轴需按零件确认。",
+  "cad_to_target": [
+    [
+      1,
+      0,
+      0,
+      -16.0
+    ],
+    [
+      0,
+      1,
+      0,
+      -3.5
+    ],
+    [
+      0,
+      0,
+      1,
+      -0.0
+    ],
+    [
+      0,
+      0,
+      0,
+      1
+    ]
+  ]
+}

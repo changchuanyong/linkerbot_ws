@@ -1,0 +1,46 @@
+--- a/estimater.py
++++ b/estimater.py
+@@ -156,7 +156,7 @@
+     return center.reshape(3)
+
+
+-  def register(self, K, rgb, depth, ob_mask, ob_id=None, glctx=None, iteration=5):
++  def register(self, K, rgb, depth, ob_mask, ob_id=None, glctx=None, iteration=5, *, refine_top_k=None):
+     '''Copmute pose from given pts to self.pcd
+     @pts: (N,3) np array, downsampled scene points
+     '''
+@@ -212,11 +212,23 @@
+     logging.info(f"after viewpoint, add_errs min:{add_errs.min()}")
+
+     xyz_map = depth2xyzmap(depth, K)
+-    poses, vis = self.refiner.predict(mesh=self.mesh, mesh_tensors=self.mesh_tensors, rgb=rgb, depth=depth, K=K, ob_in_cams=poses.data.cpu().numpy(), normal_map=normal_map, xyz_map=xyz_map, glctx=self.glctx, mesh_diameter=self.diameter, iteration=iteration, get_vis=self.debug>=2)
++    inputs = dict(mesh=self.mesh, mesh_tensors=self.mesh_tensors, rgb=rgb, depth=depth, K=K,
++                  normal_map=normal_map, glctx=self.glctx, mesh_diameter=self.diameter)
++    shortlist_ids = None
++    poses = poses.detach().cpu().numpy()
++    if refine_top_k is not None and 0 < refine_top_k < len(poses) and iteration > 1:
++      coarse_poses, _ = self.refiner.predict(**inputs, ob_in_cams=poses, xyz_map=xyz_map, iteration=1)
++      coarse_scores, _ = self.scorer.predict(**inputs, ob_in_cams=coarse_poses.detach().cpu().numpy())
++      shortlist_ids = coarse_scores.argsort(descending=True)[:refine_top_k]
++      poses = coarse_poses[shortlist_ids].detach().cpu().numpy()
++      iteration -= 1
++    poses, vis = self.refiner.predict(**inputs, ob_in_cams=poses, xyz_map=xyz_map,
++                                      iteration=iteration, get_vis=self.debug>=2)
+     if vis is not None:
+       imageio.imwrite(f'{self.debug_dir}/vis_refiner.png', vis)
+
+-    scores, vis = self.scorer.predict(mesh=self.mesh, rgb=rgb, depth=depth, K=K, ob_in_cams=poses.data.cpu().numpy(), normal_map=normal_map, mesh_tensors=self.mesh_tensors, glctx=self.glctx, mesh_diameter=self.diameter, get_vis=self.debug>=2)
++    scores, vis = self.scorer.predict(**inputs, ob_in_cams=poses.detach().cpu().numpy(),
++                                      get_vis=self.debug>=2)
+     if vis is not None:
+       imageio.imwrite(f'{self.debug_dir}/vis_score.png', vis)
+
+@@ -232,7 +244,7 @@
+
+     best_pose = poses[0]@self.get_tf_to_centered_mesh()
+     self.pose_last = poses[0]
+-    self.best_id = ids[0]
++    self.best_id = ids[0] if shortlist_ids is None else shortlist_ids[ids[0]]
+
+     self.poses = poses
+     self.scores = scores

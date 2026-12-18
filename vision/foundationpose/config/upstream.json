@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "foundationpose": {
+    "url": "https://github.com/NVlabs/FoundationPose.git",
+    "commit": "a1b694b83e633c2cb6115b9063d940a687759392",
+    "path": "third_party/FoundationPose",
+    "local_modifications": true,
+    "patches": [
+      "patches/0001-platform-compat.patch",
+      "patches/0002-draw-xyz-axis-tiplength.patch",
+      "patches/0003-foundationpose-tensorrt-refiner.patch",
+      "patches/0004-foundationpose-registration-shortlist.patch"
+    ]
+  },
+  "pytorch3d": {
+    "url": "https://github.com/facebookresearch/pytorch3d.git",
+    "commit": "e4ad6e5687a360ccdc6ebd91348e8dbbac97bf31",
+    "path": "third_party/pytorch3d"
+  },
+  "nvdiffrast": {
+    "url": "https://github.com/NVlabs/nvdiffrast.git",
+    "commit": "253ac4fcea7de5f396371124af597e6cc957bfae",
+    "path": "third_party/nvdiffrast"
+  },
+  "sam2": {
+    "url": "https://github.com/facebookresearch/sam2.git",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "third_party/sam2",
+    "note": "used from source via sys.path, not pip-installed; needs hydra-core and iopath"
+  },
+  "orbbec_camera_ros": {
+    "url": "https://github.com/orbbec/OrbbecSDK_ROS2.git",
+    "version": "1.5.21",
+    "note": "Install or build in an external ROS 2 workspace and source its overlay."
+  }
+}
