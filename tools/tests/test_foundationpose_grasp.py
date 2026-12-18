@@ -16,6 +16,10 @@ import grasp_pipe
 import plan_pipe_grasp as planner
 
 
+@unittest.skipUnless(
+    perception.CONFIG.is_file(),
+    f"FoundationPose config not present: {perception.CONFIG}",
+)
 class FoundationPoseGraspTests(unittest.TestCase):
     def setUp(self):
         self.config = json.loads(perception.CONFIG.read_text(encoding="utf-8"))

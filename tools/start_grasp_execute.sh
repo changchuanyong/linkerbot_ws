@@ -15,7 +15,14 @@ else
     exit 1
 fi
 
-export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"
+# The RGB-D palm-pose preview is an interactive OpenCV/Qt window.  Do not
+# force QT_QPA_PLATFORM=offscreen here: that silently creates a hidden window
+# and makes the operator wait forever for a preview that cannot be seen.
+unset QT_QPA_PLATFORM
+if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+    echo "[start] 未检测到 DISPLAY/WAYLAND_DISPLAY；无法显示 RGB-D palm pose 预览窗口" >&2
+    exit 1
+fi
 export PYTHONDONTWRITEBYTECODE=1
 export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
@@ -43,6 +50,8 @@ exec "$PYTHON" -u "$WORKSPACE/tools/grasp_pipe.py" \
     --candidate-selection diverse \
     --candidate-limit 10 \
     --ik-shortlist-size 8 \
+    --velocity 0.3 \
+    --acceleration 2.0 \
     --show-palm-preview \
     --execute \
     "$@"
