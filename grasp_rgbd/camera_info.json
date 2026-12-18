@@ -1,0 +1,48 @@
+{
+  "camera_name": "Orbbec Gemini 335L",
+  "serial": "CP2C5630002S",
+  "firmware": "1.4.60",
+  "camera_namespace": "/gemini",
+  "color_topic": "/gemini/color/image_raw",
+  "depth_topic": "/gemini/depth/image_raw",
+  "color_info_topic": "/gemini/color/camera_info",
+  "depth_info_topic": "/gemini/depth/camera_info",
+  "rgb_resolution": [
+    640,
+    480
+  ],
+  "rgb_encoding": "rgb8",
+  "depth_encoding": "16UC1",
+  "depth_scale_m_per_unit": 0.001,
+  "K": [
+    [
+      369.1170654296875,
+      0.0,
+      317.3314514160156
+    ],
+    [
+      0.0,
+      369.2574157714844,
+      239.7964324951172
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "distortion_model": "rational_polynomial",
+  "dist_coeffs": [
+    -0.03276398777961731,
+    0.03676470369100571,
+    -0.0002998545242007822,
+    -0.00041386671364307404,
+    -0.012943322770297527,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "frame_id": "gemini_color_optical_frame",
+  "timestamp_ms": 1796972207202.485,
+  "rgb_depth_delta_ms": 0.001
+}
