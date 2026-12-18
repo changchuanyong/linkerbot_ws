@@ -113,6 +113,17 @@ source /opt/ros/jazzy/setup.bash
 source "$HOME/robot_stack/sources/fdpose_dn110/.runtime/orbbec-jazzy-setup.bash"
 $HOME/.venvs/linkerbot-arm-jazzy/bin/python tools/calibrate_eye_to_hand.py --serial CP2C5630002S --tag-size 0.040 --can can0 --side right --check-only
 
+## FoundationPose 管件视觉识别
+
+工作区的独立视觉入口默认选择 DN110-U009（中财PVC110直弯）。`plan_pipe_grasp.py` 和 `grasp_pipe.py` 默认使用 FoundationPose 从当前 RGB-D 帧估计 U009 位姿，经固定坐标变换接入抓取库与 IK。
+
+```bash
+./tools/run_foundationpose.sh --check
+./tools/run_foundationpose.sh --frames 0
+```
+
+`--perception rgbd-cad` 可在抓取脚本中选择原有视觉流程。坐标定义和调用说明见 `vision/README.md`。
+
 ## 相机 RGB-D 预览与眼在手外标定
 
 FoundationPose 正在运行并已启动 `/gemini` 相机驱动时，可只预览收到的 RGB 与对齐深度（并排显示；按 `q` / `Esc` 退出；不连接或移动机械臂，也不做 AprilTag 检测）：
@@ -137,6 +148,8 @@ $HOME/.venvs/linkerbot-arm-jazzy/bin/python tools/calibrate_eye_to_hand.py --ser
    ```bash
    read -r -a START_POSE -p '输入初始 TCP 的 x y z rx ry rz（米/弧度）: '
    $HOME/.venvs/linkerbot-arm-jazzy/bin/python tools/calibrate_eye_to_hand.py --serial CP2C5630002S --can can1 --side left --initial-pose "${START_POSE[@]}" --initial-pose-only --check-only
+
+  
    ```
 
    带 `--initial-pose` 的 `--check-only` **只连接机械臂、预检这个目标的 IK**，不连接相机、不使能、不运动，也不验证可见性或后续标定轨迹。
@@ -181,9 +194,11 @@ $HOME/.venvs/linkerbot-arm-jazzy/bin/python -m unittest discover -s tools/tests 
 
 ## 真机管件 RGB-D 抓取 IK 预规划（只读）
 
-`tools/plan_pipe_grasp.py` 订阅 `/gemini/color`、已配准 `/gemini/depth` 和 `CameraInfo`。脚本会从 RGB-D 点云自动用 RANSAC 找传送带/桌面主平面，再筛选高出平面 7–220 mm 且颜色连续的候选物体，并在 RGB 图像上画框。不需要输入桌面高度，也不需要手动框选。这样可以排除落在平面上的反光，但如果场景里桌面/传送带不是深度图中的主平面、点云有明显噪声或管道与背景粘连，脚本会报错或候选框仍需目视确认。
+`tools/plan_pipe_grasp.py` 订阅 `/gemini/color`、已配准 `/gemini/depth` 和 `CameraInfo`，默认使用 YOLO11m、ConvNeXt、SAM2 与 FoundationPose 估计 DN110-U009 位姿。识别结果通过 `vision/dn110_u009_grasp.json` 转换到抓取库物体坐标系，再与 `T_base_camera` 组合计算 palm pose 和 IK。目标类别、相机 frame、模型校验值及投影/深度验证均需匹配。抓取脚本会自动加载 ROS 2/Orbbec 环境并启动相机，同一 ROS 域内已有驱动时直接复用。默认序列号为 `CP2C5630002S`，图像大小为 640×480。`--no-launch-driver` 可仅连接已有驱动。
 
-RGB 图像里的二维框不需要相机外参。后续把 RGB-D 点云转成 A7 base 坐标、拟合 CAD 位姿并投影 palm pose 才需要有效的 `T_base_camera`。当前标定的独立验证未通过且残差较大，因此检测框可以用来检查视觉分割，机器人坐标和 palm pose 暂时不能视为准确。CAD 拟合 RMS 默认上限为 3.5 mm，超过后停止输出 palm pose。脚本不使用 FoundationPose，不使能或移动机械臂。
+`--perception rgbd-cad` 选择原有的平面分割与 CAD 拟合，其拟合 RMS 默认上限为 3.5 mm。机器人坐标与 palm pose 的准确性同时取决于现场相机外参。脚本仅执行只读规划。
+
+FoundationPose 的 U009 原始姿态可能出现绕目标坐标系 Y 轴 180° 的等价解。`grasp_pipe.py` 默认使用 `--orientation-hypothesis auto`，在前 100 个抓取候选上做只读 A7 IK 探测，在 `raw` 与 `ry180` 中选择可达数更多的假设；可用 `--orientation-hypothesis raw|ry180` 固定假设，或用 `--orientation-probe-limit N` 调整探测数量。若两个假设的 pregrasp 都为 0，应优先检查 `T_base_camera`、臂侧、TCP 和目标是否超出工作空间，而不是直接降低 IK 阈值。
 
 ```bash
 # source ROS 2，并使用 linkerbot-arm-jazzy venv；相机驱动已运行
@@ -193,14 +208,24 @@ $HOME/.venvs/linkerbot-arm-jazzy/bin/python tools/plan_pipe_grasp.py \
   --can can1 --side left --top 10
 ```
 
-可选地用 `--support-z` 或 `--belt-bounds X_MIN X_MAX Y_MIN Y_MAX` 添加 A7 base 坐标系下的先验裁剪；普通识别不需要这些参数。IK 通过不代表机械臂路径无碰撞；抓取库中的仿真手指角度也不能直接作为 O6 SDK 命令。自动抓取前还需独立验证外参、TCP/palm 对齐、路径碰撞和真实手指闭合控制。
+使用 `--perception rgbd-cad` 时，可用 `--support-z` 或 `--belt-bounds X_MIN X_MAX Y_MIN Y_MAX` 添加 A7 base 坐标系下的先验裁剪。IK 通过不代表机械臂路径无碰撞；抓取库中的仿真手指角度也不能直接作为 O6 SDK 命令。自动抓取前还需独立验证外参、TCP/palm 对齐、路径碰撞和真实手指闭合控制。
 IK 通过不代表机械臂路径无碰撞；抓取库中的仿真手指角度也不能直接作为 O6 SDK 命令。自动抓取前还需独立验证外参、TCP/palm 对齐、路径碰撞和真实手指闭合控制。
 
 ## 真机管件抓取（自动命令 O6 闭合）
 
-`tools/grasp_pipe.py` 是第一版受控抓取流程：复用 `plan_pipe_grasp.py` 的 RGB-D 平面分割与 CAD 拟合，遍历整个抓取库（可用 `--candidate-limit` 限制数量）筛选 pregrasp→grasp→竖直 lift 连续可达且关节变化最小的 palm pose；IK 可达性与安全关节步长限制分别报告，dry-run 会给出最佳可解候选。默认 dry-run；只有显式 `--execute` 才会使能和移动 A7。执行时，机械臂按 `replay_drag_state.py` 的方式从当前状态接入 CSV 最近采样点，简化后正向回放记录轨迹至最终 state；IK 同时以 CSV 最终 state 为 seed 搜索。缺少 `independent_validation_passed=true` 时会警告但仍使用当前 `T_base_camera`。真机运动仍需显式 `--execute` 并通过阶段确认。速度默认 0.08 rad/s、加速度 1 rad/s²、每段最大关节变化 0.25 rad。该流程使用 A7 `move_j` 关节路点，不保证末端直线，也没有碰撞检测；现场必须有人监护并可立即急停。
+`tools/grasp_pipe.py` 默认使用 FoundationPose 估计 U009 位姿并转换到抓取库坐标系，遍历整个抓取库（可用 `--candidate-limit` 限制数量）筛选 pregrasp→grasp→竖直 lift 连续可达且关节变化最小的 palm pose；IK 可达性与安全关节步长限制分别报告，dry-run 会给出最佳可解候选。默认 dry-run；只有显式 `--execute` 才会使能和移动 A7。执行时，机械臂按 `replay_drag_state.py` 的方式从当前状态接入 CSV 最近采样点，简化后正向回放记录轨迹至最终 state；IK 同时以 CSV 最终 state 为 seed 搜索。缺少 `independent_validation_passed=true` 时会警告但仍使用当前 `T_base_camera`。真机运动仍需显式 `--execute` 并通过阶段确认。速度默认 0.08 rad/s、加速度 1 rad/s²、每段最大关节变化 0.25 rad。该流程使用 A7 `move_j` 关节路点，不保证末端直线，也没有碰撞检测；现场必须有人监护并可立即急停。
 
 到达 grasp 位后脚本使用 O6 SDK 自动发送角度目标（默认官方握拳预设换算为 `[40, 7, 0, 0, 0, 0]` 百分比，速度原始计数默认 5）。到目标或反馈在目标前稳定后，均要求操作者目视确认管件确实夹住且间隙正常才抬升；稳定/电流保护都不等同于抓稳检测。抓取后机械臂保持使能；仅在负载已被外部可靠支撑/卸下后输入 `release`。外参缺少独立验证标记时会显示警告和标定残差，但不再硬性阻止真机执行；操作者需自行评估目标偏差并确认路径安全。
+
+### 中断/终端关闭后的回零保护
+
+真机执行时可显式加 `--abort-home`。收到 Ctrl-C、SIGHUP（终端关闭）或 SIGTERM 后，如果尚未进入夹持阶段，程序会先急停、以低速分段回到 `--abort-home-joints`（默认 7 个零角度），再关闭使能；如果可能已经夹持管件，则**不会自动回零**，避免掉落，需现场急停和人工接管。SIGKILL、断电或系统崩溃无法由 Python 捕获。零位必须由现场确认无碰撞后才能使用。
+
+```bash
+# 只有确认零位回零路径安全后，真机执行才加此选项
+$HOME/.venvs/linkerbot-arm-jazzy/bin/python tools/grasp_pipe.py \
+  --can can1 --side left --hand-can can2 --execute --abort-home
+```
 
 ```bash
 # 先只做识别和 IK 预检，不动机器人
@@ -244,3 +269,25 @@ PY
 
 source /opt/ros/jazzy/setup.bash
 source "$HOME/robot_stack/sources/fdpose_dn110/.runtime/orbbec-jazzy-setup.bash"
+
+## IK 姿态约定与失败诊断
+
+抓取规划器的矩阵转 Pose 和 `goto_pose.py` 的姿态误差使用 SDK 相同的小写 `zyx` 外旋约定。URDF 固定关节的 RPY 继续使用其自身的 `Rz @ Ry @ Rx` 定义。规划器默认遍历整个抓取库，`--candidate-limit 40` 可以限制搜索数量。日志分别统计预抓取 IK 失败、抓取 IK 失败和成功候选。
+
+若完整抓取库仍无解，需要核对实际管件位置、腕部方向和 `T_base_camera`。当前名义安装外参及其物理精度元数据可以从选用的 calibration JSON 查看。SDK 位姿转换修正后，使用旧转换生成的眼手标定结果需要重新核对原始样本，当前外参文件未自动重算。
+
+$HOME/.venvs/linkerbot-arm-jazzy/bin/python tools/grasp_pipe.py \
+  --perception rgbd-fast \
+  --camera-name gemini \
+  --camera-frame gemini_color_optical_frame \
+  --conveyor-axis y \
+  --conveyor-direction 1 \
+  --motion-observation-interval 0.15 \
+  --max-cross-axis-speed-mm-s 8 \
+  --intercept-palm-xy 0.36 0.44 0.04 0.16 \
+  --intercept-max-time 20 \
+  --candidate-selection diverse \
+  --candidate-limit 10 \
+  --ik-shortlist-size 8 \
+  --fast-yaw-hypothesis auto \
+  --show-palm-preview

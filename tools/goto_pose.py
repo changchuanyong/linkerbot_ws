@@ -4,7 +4,7 @@
 约定
 ----
 * 位姿：``x, y, z`` 单位米；``rx, ry, rz`` 单位弧度，外旋 ZYX
-  （先绕 Z 轴转 rz，再绕 Y 轴转 ry，最后绕 X 轴转 rx）。
+  （固定轴外旋，矩阵为 Rx(rx) @ Ry(ry) @ Rz(rz)）。
 * 坐标系：SDK 的 ``world_frame="urdf"``，原点在机械臂基座中心。
 * 装了工具/灵巧手时用 ``--tcp`` 给出末端到实际 TCP 的偏移（米），
   否则到位的是腕部末端而不是工具点。
@@ -76,15 +76,10 @@ IK_ACCEPT_ROT = 0.01  # rad
 
 
 def _zyx_matrix(rx: float, ry: float, rz: float):
-    """外旋 ZYX 欧拉角转旋转矩阵：R = Rz(rz) @ Ry(ry) @ Rx(rx)。"""
-    cx, sx = math.cos(rx), math.sin(rx)
-    cy, sy = math.cos(ry), math.sin(ry)
-    cz, sz = math.cos(rz), math.sin(rz)
-    return (
-        (cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx),
-        (sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx),
-        (-sy, cy * sx, cy * cx),
-    )
+    """SDK extrinsic zyx: R = Rx(rx) @ Ry(ry) @ Rz(rz)."""
+    from scipy.spatial.transform import Rotation
+
+    return Rotation.from_euler("zyx", [rz, ry, rx]).as_matrix()
 
 
 def _rotation_angle(a, b) -> float:

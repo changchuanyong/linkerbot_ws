@@ -170,7 +170,7 @@ class RGBDPairBuffer:
         }
 
 
-def _launch_driver(args):
+def _launch_driver(args, *, log=None):
     namespace = args.camera_name.strip("/")
     command = [
         "ros2", "launch", "orbbec_camera", "gemini_330_series.launch.py",
@@ -196,7 +196,8 @@ def _launch_driver(args):
         "trigger_out_enabled:=false",
     ]
     print("[camera] launching:", " ".join(command), flush=True)
-    return subprocess.Popen(command, start_new_session=True)
+    return subprocess.Popen(command, start_new_session=True, stdout=log,
+                            stderr=subprocess.STDOUT if log is not None else None)
 
 
 def _stop_process(process):

@@ -1,0 +1,6 @@
+{
+  "sdk_position_convention": "0=屈曲, 100=伸展；数值是位置百分比，不是角度",
+  "channel_order": ["thumb_flex", "thumb_yaw", "index", "middle", "ring", "pinky"],
+  "pregrasp_sdk": [16.1, 21.2, 27.4, 12.8, 16.8, 9.6],
+  "release_sdk": [75.0, 50.0, 90.0, 85.0, 80.0, 80.0]
+}

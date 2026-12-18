@@ -1,0 +1,5 @@
+# 运行代码只使用 Python 标准库；真机需安装以下 SDK 包。
+# 请使用与目标控制电脑和设备匹配的 Linkerbot SDK，当前本机版本如下：
+# linkerbot-hand==2.0.0
+# linkerbot-transport==0.0.0
+# 本机从本地 SDK 源码以 editable 模式安装，无法保证公共仓库可直接下载。
