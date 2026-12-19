@@ -42,8 +42,9 @@ if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 from pipe_collision import add_hollow_pipe_collision_geoms, write_hollow_pipe_obj as _write_hollow_pipe_obj
 
+SIM_ROOT = REPO_ROOT.parent / "third_party/linker-sim-mujoco"
 for _src in ("packages/linker-sim/src", "packages/linker-robot-assets/src"):
-    _abs = str(REPO_ROOT / _src)
+    _abs = str(SIM_ROOT / _src)
     if _abs not in sys.path:
         sys.path.insert(0, _abs)
 
@@ -52,8 +53,8 @@ def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--robot", default="a7_lite_o6_dc", help="Workstation name")
     parser.add_argument("--grasp-library", type=Path, action="append", default=None,
-                        help="Saved object-relative grasp library; repeat to combine libraries (default: both validated v6 families)")
-    parser.add_argument("--object-model", choices=("pipe", "dn110mm-U009"), default="pipe",
+                        help="Saved object-relative grasp library; repeat to combine libraries (default: bundled DN110 library, or both v6 families for pipe)")
+    parser.add_argument("--object-model", choices=("pipe", "dn110mm-U009"),
                         help="Conveyor object geometry; DN110 mode uses the elbow collision model and its object-centric library")
     parser.add_argument("--object-settle-time", type=float, default=None,
                         help="Free dynamic settling duration before the first RGB-D track")
@@ -217,6 +218,10 @@ def _parse_args() -> argparse.Namespace:
     timing.add_argument("--realtime", dest="no_realtime", action="store_false",
                         help="Pace execution using --speed")
     args = parser.parse_args()
+    if args.object_model is None:
+        # Legacy cylinder-only options still select the cylinder when no model is named.
+        cylinder = args.rgbd_heuristic or args.pipe_orientation != "horizontal" or args.grasp_library
+        args.object_model = "pipe" if cylinder else "dn110mm-U009"
     if args.grasp_insertion_offset is None:
         args.grasp_insertion_offset = 0.0 if args.object_model == "dn110mm-U009" else .005
     if args.object_settle_time is not None and (not math.isfinite(args.object_settle_time) or args.object_settle_time < 0):
@@ -228,10 +233,10 @@ def _parse_args() -> argparse.Namespace:
             parser.error("--rgbd-heuristic cannot be combined with --grasp-library")
         args.grasp_library = None
     elif args.grasp_library is None:
-        args.grasp_library = ([Path("dn110mm-U009_grasp_library/library.json")]
+        args.grasp_library = ([REPO_ROOT / "grasp_library/library.json"]
                               if args.object_model == "dn110mm-U009" else [
-            Path("grasp_library/pipe_od150_id138_length100_mass100g_o6_left_v6.json"),
-            Path("grasp_library/pipe_thumb_inside_lift100_close65_v6.json"),
+            REPO_ROOT / "grasp_library/pipe_od150_id138_length100_mass100g_o6_left_v6.json",
+            REPO_ROOT / "grasp_library/pipe_thumb_inside_lift100_close65_v6.json",
         ])
     if args.library_candidate_limit < 1:
         parser.error("--library-candidate-limit must be positive")
@@ -1344,6 +1349,8 @@ def _main() -> None:
     import numpy as np
     import torch
 
+    if not (SIM_ROOT / "packages/linker-sim/src/linker_sim/registry.py").is_file():
+        raise FileNotFoundError("Run python tools/fetch_vendor_deps.py --sim-only --with-conveyor")
     from linker_sim.backends.mujoco.backend import MujocoBackendCfg, MujocoSimBackend
     from linker_sim.registry import load as load_workstation
 
@@ -1907,6 +1914,10 @@ def _main() -> None:
     limited_actuators = _configure_joint_torque_limits(
         robot, model, hand_ids, args.hand_torque_limit
     )
+    if (args.arm_torque_limit > 0 and arm_limited_actuators != len(arm_ids)) or (
+        args.hand_torque_limit > 0 and limited_actuators != len(hand_ids)
+    ):
+        raise RuntimeError("Incomplete simulated actuator mapping. Check the conveyor backend patch.")
     print(
         "[grasp] O6 finger joint groups: "
         + ", ".join(
@@ -3041,6 +3052,8 @@ def _main() -> None:
                         reset=reset_scene, sample_position=_sample_pipe_position_for_attempt,
                         step=step_sim, set_arm_target=set_arm_target, solve=solve_world_waypoint,
                         control_hooks=control_hooks,
+                        release_hand_pd=lambda: robot.set_joint_effort(
+                            torch.zeros_like(hand_ids, dtype=torch.float32), joint_ids=hand_ids),
                         library_runtime=library_runtime,
                         set_conveyor_speed=set_conveyor_speed,
                         cancel_requested=lambda: (not args.headless and (not viewer.is_running()

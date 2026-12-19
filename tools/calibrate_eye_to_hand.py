@@ -1112,7 +1112,7 @@ def parse_args(argv=None):
     parser.add_argument("--capture-timeout", type=float, default=10.0)
     parser.add_argument("--max-reprojection-error", type=float, default=2.5)
     parser.add_argument("--min-samples", type=int, default=10)
-    parser.add_argument("--output-dir", type=Path, default=Path("camera_calibration"))
+    parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parents[1] / "camera_calibration")
     parser.add_argument("--check-only", action="store_true",
                         help="No enable/motion; with --initial-pose check only its IK (no camera/visibility check)")
     parser.add_argument("--preview-only", action="store_true",
@@ -1171,6 +1171,8 @@ def run(args):
     if args.preview_only:
         return run_preview_only(args, cv2)
     try:
+        from workspace_sdk import use_sdk
+        use_sdk("arm")
         from linkerbot_arm import A7, Pose
     except ImportError as exc:
         raise RuntimeError(

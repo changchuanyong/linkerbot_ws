@@ -4,15 +4,7 @@
 
 Spark 已部署并验证此联合识别版本。本地工作树同步自 Spark 部署代码，基线为 Git 提交 `a48b537`；Spark 联合识别所需的模型文件与 TensorRT 引擎现已同步到本地；文件清单及设备兼容说明见 [`LOCAL_DOWNLOAD.md`](LOCAL_DOWNLOAD.md)。
 
-> **目录路径说明**：`/home/fan/djlab_github_code/FoundationPose` 是开发电脑上的绝对路径，不是 Spark 上的同一路径；两台机器的文件系统彼此独立。本地目录已包含联合识别模型文件，但 Spark 构建的 TensorRT 引擎针对 Spark 的 GB10/TensorRT 环境，不能假设可直接在其它电脑运行。若要直接在 Spark 上运行且不经过 `robot_stack/apps` 快捷入口，可在 Spark 终端执行：
->
-> ```bash
-> cd /home/zentek/robot_stack/sources/fdpose_yolo11m_convnext_pose_a48b537
-> ./scripts/run_spark_yolo11m_convnext_foundationpose.sh \
->   --show --target '中财PVC110弯头'
-> ```
->
-> 这样程序从 Spark 的源码目录启动；Gemini 相机、ROS、CUDA/TensorRT 和模型仍须在 Spark 上可用。若要让 Spark 直接使用开发电脑中的副本，需要先把代码同步到 Spark 的一个目录，并准备目标机运行环境与模型文件；单凭本机绝对路径不能远程访问 Spark 硬件。
+以下视觉工程示例从工作区的 `vision/foundationpose/` 目录执行。也可直接在工作区根目录使用 `bash tools/run_foundationpose.sh --check`。模型和运行环境要求见 [Spark 部署](../../docs/spark-deployment.md#视觉验证)。
 
 ## 识别流程
 
@@ -56,12 +48,11 @@ FoundationPose：CAD 模型注册、逐帧位姿跟踪、深度校验与恢复
 
 ## 在 Spark 上运行
 
-Spark 部署入口与模型文件位于设备自身的 `~/robot_stack`，而非本机同步目录。确认相机未被其他进程占用后，在 Spark 执行：
+使用本目录的源码和模型。确认相机未被其他进程占用后，在 Spark 执行：
 
 ```bash
-cd ~/robot_stack/apps/yolo11_spark_deploy
-./start_yolo11m_convnext_foundationpose.sh --list-targets
-./start_yolo11m_convnext_foundationpose.sh \
+bash scripts/run_spark_yolo11m_convnext_foundationpose.sh --list-targets
+bash scripts/run_spark_yolo11m_convnext_foundationpose.sh \
   --show \
   --target '中财PVC110弯头'
 ```
@@ -69,7 +60,7 @@ cd ~/robot_stack/apps/yolo11_spark_deploy
 `--show` 打开桌面实时画面，窗口顶部下拉菜单可以切换 8 个中文类别；无图形桌面的 SSH 会话不要使用 `--show`。指定初始类别时传入完整中文类名，包含星号的类别也应加引号，例如：
 
 ```bash
-./start_yolo11m_convnext_foundationpose.sh \
+bash scripts/run_spark_yolo11m_convnext_foundationpose.sh \
   --target '中财PVC75*50斜三通'
 ```
 
@@ -77,20 +68,20 @@ cd ~/robot_stack/apps/yolo11_spark_deploy
 
 ```bash
 # 不启动相机，只验证参数、类别及文件
-./start_yolo11m_convnext_foundationpose.sh --check \
+bash scripts/run_spark_yolo11m_convnext_foundationpose.sh --check \
   --target '中财PVC110直弯'
 
 # 提高 ConvNeXt 接受阈值；YOLO 候选框阈值与分类阈值互相独立
 CLASSIFIER_THRESHOLD=0.75 YOLO_CONFIDENCE=0.60 \
-  ./start_yolo11m_convnext_foundationpose.sh \
+  bash scripts/run_spark_yolo11m_convnext_foundationpose.sh \
   --target '中财PVC110直弯'
 
 # 关闭 1.2 秒短时检测漏帧等待
-./start_yolo11m_convnext_foundationpose.sh \
+bash scripts/run_spark_yolo11m_convnext_foundationpose.sh \
   --target '中财PVC110直弯' --detector-grace-s 0
 
 # FoundationPose refine 后端回退为 PyTorch
-./start_yolo11m_convnext_foundationpose.sh \
+bash scripts/run_spark_yolo11m_convnext_foundationpose.sh \
   --target '中财PVC110直弯' --refine-backend pytorch
 ```
 

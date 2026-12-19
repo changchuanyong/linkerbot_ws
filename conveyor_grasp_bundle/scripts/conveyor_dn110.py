@@ -49,11 +49,12 @@ def geometry():
     root=ET.parse(SOURCE).getroot()
     assets={x.get('name'):x for x in root.findall('asset/mesh')}
     vertices=[]
-    digest=hashlib.sha256(SOURCE.read_bytes())
+    # Git stores the XML and OBJ inputs with LF. Windows checkouts may use CRLF.
+    digest=hashlib.sha256(SOURCE.read_bytes().replace(b'\r\n', b'\n'))
     for geom in root.findall('worldbody/body/geom'):
         if 'collision' not in geom.get('name',''):continue
         payload=(SOURCE.parent/assets[geom.get('mesh')].get('file')).read_bytes()
-        digest.update(payload)
+        digest.update(payload.replace(b'\r\n', b'\n'))
         v=np.array([[float(x) for x in line.split()[1:4]] for line in payload.decode().splitlines() if line.startswith('v ')])
         vertices.append(v+np.fromstring(geom.get('pos','0 0 0'),sep=' '))
     return root,np.unique(np.round(np.vstack(vertices),8),axis=0),digest.hexdigest()
@@ -243,7 +244,7 @@ def prepare_library(library,limit):
 
 def world_poses(library,origin,rotation,insertion_offset=0.):
     from conveyor_library_grasp import quat_matrix
-    mouths={x['id']:x for x in json.loads((WORKSPACE_ROOT/'conveyor_grasp_bundle/grasp_library/object.json').read_text())['mouths']}
+    mouths={x['id']:x for x in json.loads((WORKSPACE_ROOT/'conveyor_grasp_bundle/grasp_library/object.json').read_text(encoding='utf-8'))['mouths']}
     R=np.asarray(rotation)
     for c in library['candidates']:
         outward=R@np.array(mouths[c['mouth_id']]['outward_object'])

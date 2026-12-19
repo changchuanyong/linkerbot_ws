@@ -40,6 +40,8 @@ def wait_for_enter(timeout: float) -> bool:
 
 def run(args) -> int:
     try:
+        from workspace_sdk import use_sdk
+        use_sdk("arm")
         from linkerbot_arm import A7
     except ImportError as exc:
         raise RuntimeError("无法导入 linkerbot_arm；请使用 linkerbot-arm-jazzy venv") from exc

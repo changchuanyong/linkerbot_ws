@@ -2,11 +2,11 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-source_root=${FDPOSE_SPARK_SOURCE_ROOT:-$root}
+workspace=$(cd -- "$root/../.." && pwd)
 if [[ -r "$root/var/env.sh" ]]; then source "$root/var/env.sh"; fi
 
 # Spark's unified environment contains TensorRT, CUDA PyTorch and the ROS/Python ABI.
-python=${FDPOSE_PYTHON:-$HOME/robot_stack/envs/fdpose-unified/bin/python}
+python=${FDPOSE_PYTHON:-$workspace/.venvs/fdpose-unified/bin/python}
 serial=${ORBBEC_SERIAL:-CP2C5630002S}
 width=${ORBBEC_WIDTH:-848}
 height=${ORBBEC_HEIGHT:-480}
@@ -48,31 +48,21 @@ esac
 set +u
 source "$ros_setup"
 if [[ "$ros_distro" == jazzy ]]; then
-  orbbec_setup=${FDPOSE_ORBBEC_SETUP:-}
-  if [[ -z "$orbbec_setup" && -r "$root/.runtime/orbbec-jazzy-setup.bash" ]]; then
-    orbbec_setup="$root/.runtime/orbbec-jazzy-setup.bash"
-  fi
-  if [[ -z "$orbbec_setup" && -r "$source_root/.runtime/orbbec-jazzy-setup.bash" ]]; then
-    orbbec_setup="$source_root/.runtime/orbbec-jazzy-setup.bash"
-  fi
-  # The Spark image keeps the Orbbec ROS overlay beside fdpose_dn110.
-  if [[ -z "$orbbec_setup" && -r "$HOME/robot_stack/sources/fdpose_dn110/.runtime/orbbec-jazzy-setup.bash" ]]; then
-    orbbec_setup="$HOME/robot_stack/sources/fdpose_dn110/.runtime/orbbec-jazzy-setup.bash"
-  fi
+  orbbec_setup=${FDPOSE_ORBBEC_SETUP:-$root/install/local_setup.bash}
   [[ -n "$orbbec_setup" && -r "$orbbec_setup" ]] || {
     echo "Orbbec ROS overlay setup not found; set FDPOSE_ORBBEC_SETUP." >&2
     exit 1
   }
   source "$orbbec_setup"
 fi
-[[ ! -r "$root/install/local_setup.bash" ]] || source "$root/install/local_setup.bash"
+if [[ "${orbbec_setup:-}" != "$root/install/local_setup.bash" && -r "$root/install/local_setup.bash" ]]; then
+  source "$root/install/local_setup.bash"
+fi
 set -u
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-117}" \
        ROS_AUTOMATIC_DISCOVERY_RANGE="${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}" \
        MPLBACKEND=Agg
-ros_py=/opt/ros/$ros_distro/lib/python3.12/site-packages
-ros_overlay=/home/zentek/robot_stack/sources/fdpose_dn110/.runtime/jazzy-stage.Hk4tmG/overlay/opt/ros/jazzy/lib/python3.12/site-packages
-export PYTHONPATH="$ros_overlay:$ros_py:$root/src/fdpose_perception${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$root/src/fdpose_perception${PYTHONPATH:+:$PYTHONPATH}"
 ros2 pkg prefix orbbec_camera >/dev/null || { echo "Orbbec ROS package not found" >&2; exit 1; }
 
 mkdir -p "$root/var/log" "$out"

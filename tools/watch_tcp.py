@@ -25,6 +25,8 @@ def main(argv=None) -> int:
     can = args.can if args.can is not None else DEFAULT_CAN[args.side]
 
     try:
+        from workspace_sdk import use_sdk
+        use_sdk("arm")
         from linkerbot_arm import A7
 
         with A7(

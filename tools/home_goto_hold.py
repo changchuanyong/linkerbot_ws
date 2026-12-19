@@ -621,12 +621,14 @@ def main(argv=None) -> int:
                 pass
 
     try:
+        from workspace_sdk import use_sdk
+        use_sdk("arm")
         from linkerbot_arm import A7, Pose
     except ImportError as error:
         print(f"无法导入 linkerbot_arm：{error}", file=sys.stderr)
         print(
             "用 venv：source /opt/ros/jazzy/setup.bash && "
-            "$HOME/.venvs/linkerbot-arm-jazzy/bin/python tools/home_goto_hold.py ...",
+            "$PWD/.venvs/linkerbot-arm-jazzy/bin/python tools/home_goto_hold.py ...",
             file=sys.stderr,
         )
         return EXIT_CONNECT

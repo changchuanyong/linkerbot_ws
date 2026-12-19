@@ -4,7 +4,7 @@
 Dry-run is the default. This script only controls the hand; it does not move A7.
 O6 percent targets must be calibrated for the actual hand/object before execution.
 
-"$HOME/.venvs/linkerbot-arm-jazzy/bin/python" -u tools/hand_close.py   --channel can2 --side left --target-percent 100 100 100 100 100 100   --speed 5 --timeout 60 --execute
+"$PWD/.venvs/linkerbot-arm-jazzy/bin/python" -u tools/hand_close.py   --channel can2 --side left --target-percent 100 100 100 100 100 100   --speed 5 --timeout 60 --execute
 
 """
 from __future__ import annotations
@@ -45,23 +45,10 @@ def validate(args):
 
 def run(args):
     validate(args)
-    try:
-        from linkerbot_hand import HandDevice
-        from linkerbot_transport.can import CANTransport
-    except ImportError:
-        # The workspace's ROS venv may not have these editable packages installed;
-        # support the colocated source checkouts without modifying the venv.
-        from pathlib import Path
-        sdk_root = Path.home() / "robot_stack" / "sources"
-        for relative in ("linkerbot-hand-python-sdk/src", "linkerbot-transport/src"):
-            candidate = sdk_root / relative
-            if candidate.is_dir():
-                sys.path.insert(0, str(candidate))
-        try:
-            from linkerbot_hand import HandDevice
-            from linkerbot_transport.can import CANTransport
-        except ImportError as exc:
-            raise RuntimeError("找不到 linkerbot_hand/linkerbot_transport；请 source ROS 2/安装手部 SDK") from exc
+    from workspace_sdk import use_sdk
+    use_sdk("hand")
+    from linkerbot_hand import HandDevice
+    from linkerbot_transport.can import CANTransport
 
     hand = HandDevice(model="O6", side=args.side, transport=CANTransport(args.channel))
     try:

@@ -53,7 +53,7 @@ def parse_args(argv=None):
     p.add_argument("--max-reprojection-error", type=float, default=2.5)
     p.add_argument("--ambiguity-gap-px", type=float, default=0.08, help="Reject PnP if two distinct poses differ by less than this reprojection gap")
     p.add_argument("--ambiguity-rotation-deg", type=float, default=8.0, help="Consider PnP solutions distinct above this rotation difference")
-    p.add_argument("--output-dir", type=Path, default=Path("camera_calibration/manual_ambiguity_checked"),
+    p.add_argument("--output-dir", type=Path, default=ROOT / "camera_calibration/manual_ambiguity_checked",
                    help="Separate output directory; does not overwrite earlier manual or active calibrations")
     args = p.parse_args(argv)
     if not args.serial.strip() or args.tag_size <= 0 or args.tag_id < 0:
@@ -68,6 +68,8 @@ def parse_args(argv=None):
 def run(args):
     try:
         import cv2
+        from workspace_sdk import use_sdk
+        use_sdk("arm")
         from linkerbot_arm import A7
     except ImportError as exc:
         raise RuntimeError("缺少 OpenCV / linkerbot_arm；请 source ROS 2 与 Orbbec 环境并使用 linkerbot-arm-jazzy venv") from exc

@@ -17,7 +17,7 @@ import sys
 
 def main():
     repo = Path(__file__).resolve().parent
-    environment = repo / "linker"
+    environment = repo.parent / ".venvs/linkerbot-mujoco"
     interpreter = environment / "bin/python"
     if interpreter.is_file() and Path(sys.prefix).resolve() != environment.resolve():
         print("[conveyor] Using the project's linker Python environment.", flush=True)

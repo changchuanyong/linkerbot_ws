@@ -21,33 +21,17 @@ DEFAULT_OBJECT = ROOT / "conveyor_grasp_bundle/grasp_library/object.json"
 
 
 def resolve_grasp_data_path(path, label):
-    """Resolve grasp-library files from cwd, workspace root, or the bundled library."""
+    """Resolve relative input names within this checkout, never by searching the cwd."""
     requested = Path(path).expanduser()
-    candidates = [requested]
-    if not requested.is_absolute():
-        candidates.extend((
-            ROOT / requested,
-            ROOT / "conveyor_grasp_bundle" / "grasp_library" / requested.name,
-        ))
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate.resolve()
-
-    # Older commands used a directory such as dn110mm-U009_grasp_library/.
-    # Keep those commands usable when the workspace contains one unambiguous
-    # file with the requested basename.
-    matches = sorted(ROOT.rglob(requested.name))
-    if len(matches) == 1 and matches[0].is_file():
-        resolved = matches[0].resolve()
-        print(f"[paths] {label}: {requested} -> {resolved}", flush=True)
-        return resolved
-
-    searched = ", ".join(str(candidate) for candidate in candidates)
-    default_path = DEFAULT_LIBRARY if label == "library" else DEFAULT_OBJECT
-    raise FileNotFoundError(
-        f"{label} file not found: {requested}; searched {searched}; "
-        f"bundled default is {default_path}"
-    )
+    if requested.is_absolute():
+        candidate = requested
+    elif requested.parent in (Path("."), Path("dn110mm-U009_grasp_library"), Path("grasp_library")):
+        candidate = DEFAULT_LIBRARY.parent / requested.name
+    else:
+        candidate = ROOT / requested
+    if not candidate.is_file():
+        raise FileNotFoundError(f"{label} file not found: {candidate}")
+    return candidate.resolve()
 
 
 def candidate_priority_key(candidate, recommended_ids=()):
@@ -991,10 +975,12 @@ def run_plan(args):
     print(f"[overlay] CAD-fit projected RGB bbox xywh={cad_bbox}; orange box is RGB candidate", flush=True)
 
     try:
+        from workspace_sdk import use_sdk
+        use_sdk("arm")
         from linkerbot_arm import A7, Pose
         import goto_pose as goto
     except ImportError as exc:
-        raise RuntimeError("source ROS 2 and use linkerbot-arm-jazzy venv to import linkerbot_arm") from exc
+        raise RuntimeError(f"Cannot load workspace A7 SDK: {exc}") from exc
     arm = A7(side=args.side, interface_name=args.can, tcp_offset=args.tcp, world_frame="urdf")
     try:
         current_pose = arm.get_pose()

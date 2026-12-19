@@ -10,7 +10,7 @@
 python3 tools/fetch_vendor_deps.py --sim-only --with-sim-reference
 export PYTHONPATH="$PWD/src/pipe_sorting${PYTHONPATH:+:$PYTHONPATH}"
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
-"$HOME/.venvs/linkerbot-mujoco/bin/python" -m pipe_sorting.grasp sim
+"$PWD/.venvs/linkerbot-mujoco/bin/python" -m pipe_sorting.grasp sim
 ```
 
 仿真从 `HOME_LEFT` 开始，通过力矩执行器接近并夹住管口。在连续 0.4 秒内，检查自由管件上升至少 50 mm、算得的底部间隙至少 8 mm、倾角小于 30°、速度小于 0.2 m/s、拇指及对侧手指均有接触力，而且桌面支撑力不超过 0.01 N。结果输出到标准输出。原入口 `tools/grasp_sim.py` 仍输出原格式的测量值。
@@ -44,13 +44,13 @@ cp -n src/pipe_sorting/config/grasp.example.json config/local/grasp.json
 
 ## 在 Spark 上运行
 
-启动针对 DN110 的 fdpose，先确认 `/fdpose/pose` 的光学帧、源时间戳及管件中心定义。桥与抓取程序使用同一 ROS 域和时钟，并在两个终端中各自加载下面的环境。
+从工作区根目录运行 `bash tools/run_foundationpose.sh --ros-pose-topic /fdpose/pose` 启动内置视觉，先确认 `/fdpose/pose` 的光学帧、源时间戳及管件中心定义。桥与抓取程序使用同一 ROS 域和时钟，并在两个终端中各自加载下面的环境。
 
 ```bash
-cd "$HOME/linkerbot_ws"
+# 从当前工作区根目录执行
 source /opt/ros/jazzy/setup.bash
-A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
-export PYTHONPATH="$PWD/src/pipe_sorting${PYTHONPATH:+:$PYTHONPATH}"
+A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
+export PYTHONPATH="$PWD/src/pipe_sorting:$PWD/third_party/linkerbot-arm-python/src:$PWD/third_party/linkerbot-hand-python/src:$PWD/third_party/linkerbot-transport/src${PYTHONPATH:+:$PYTHONPATH}"
 ```
 
 第一个终端运行只读视觉桥。

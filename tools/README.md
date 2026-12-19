@@ -6,7 +6,7 @@
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
+PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 : "${A7_CAN:?请先设置已核实的 CAN 接口}"
 ```
 
@@ -169,7 +169,7 @@ O6 的抓取力度、合手时序和不停带方案均未验证，分拣流程�
 
 ```bash
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
-SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
+SIM_PY="$PWD/.venvs/linkerbot-mujoco/bin/python"
 "$SIM_PY" tools/inspect_mujoco_model.py --model "$A7_O6_MJCF"
 "$SIM_PY" -m mujoco.viewer --mjcf="$A7_O6_MJCF"
 ```
@@ -182,7 +182,7 @@ SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
 
 ```bash
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
-SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
+SIM_PY="$PWD/.venvs/linkerbot-mujoco/bin/python"
 "$SIM_PY" tools/grasp_sim.py --model "$A7_O6_MJCF"
 ```
 

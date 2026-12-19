@@ -102,6 +102,8 @@ def run(args):
         recorded = recorded[::-1].copy()
         t = t[-1] - t[::-1]
     try:
+        from workspace_sdk import use_sdk
+        use_sdk("arm")
         from linkerbot_arm import A7
     except ImportError as exc:
         raise RuntimeError("无法导入 linkerbot_arm；请使用 linkerbot-arm-jazzy venv") from exc

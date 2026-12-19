@@ -25,25 +25,7 @@ YOLO 的类别只用于候选框排序和诊断，不会在 ConvNeXt 分类前�
 
 ## 2. Spark 部署目录
 
-实际部署代码位于：
-
-```text
-/home/zentek/robot_stack/sources/fdpose_yolo11m_convnext_pose_a48b537/
-```
-
-入口脚本：
-
-```text
-/home/zentek/robot_stack/sources/fdpose_yolo11m_convnext_pose_a48b537/scripts/run_spark_yolo11m_convnext_foundationpose.sh
-```
-
-在原有 YOLO Spark 应用目录中也放置了快捷入口：
-
-```text
-/home/zentek/robot_stack/apps/yolo11_spark_deploy/start_yolo11m_convnext_foundationpose.sh
-```
-
-该快捷入口只转调上面的 FoundationPose 串联程序，不会修改原有的 YOLO + ConvNeXt 启动脚本。
+从当前工作区根目录调用 `bash tools/run_foundationpose.sh`，脚本使用 `vision/foundationpose/` 内的代码、配置和模型。下面的资源清单以视觉工程为根目录。解释器和 Orbbec 构建步骤见 [Spark 部署](../../../docs/spark-deployment.md#视觉验证)。
 
 ## 3. 主要模型与资源
 
@@ -68,8 +50,7 @@ YOLO 引擎和 ConvNeXt 引擎使用当前 Spark 上已经验证的 TensorRT FP1
 先确认 Gemini 相机没有被其他 ROS 2 会话占用，然后在 Spark 执行：
 
 ```bash
-cd /home/zentek/robot_stack/apps/yolo11_spark_deploy
-./start_yolo11m_convnext_foundationpose.sh
+bash tools/run_foundationpose.sh
 ```
 
 默认配置：
@@ -77,8 +58,8 @@ cd /home/zentek/robot_stack/apps/yolo11_spark_deploy
 - 相机序列号：`CP2C5630002S`
 - ROS 发行版：`jazzy`
 - RGB-D：`848×480 @ 30 FPS`
-- 目标零件：`中财PVC110直接`，对应类别 ID `4`
-- YOLO 候选框阈值：`0.60`
+- 工作区入口目标零件：`中财PVC110直弯`，对应类别 ID `5`
+- YOLO 候选框阈值：`0.45`
 - ConvNeXt 最终类别分数阈值：`0.0`
 - 左右边缘排除带：`64` 像素
 - FoundationPose：连续跟踪（`--frames 0`）
@@ -88,9 +69,9 @@ cd /home/zentek/robot_stack/apps/yolo11_spark_deploy
 用 `--target` 传入完整的中文类别名。程序会自动加载对应的 CAD 网格和坐标变换。包含 `*` 的类别要用引号括起来。
 
 ```bash
-./start_yolo11m_convnext_foundationpose.sh --target '中财PVC110弯头'
-./start_yolo11m_convnext_foundationpose.sh --target '中财PVC75*50斜三通'
-./start_yolo11m_convnext_foundationpose.sh --list-targets
+bash tools/run_foundationpose.sh --target '中财PVC110弯头'
+bash tools/run_foundationpose.sh --target '中财PVC75*50斜三通'
+bash tools/run_foundationpose.sh --list-targets
 ```
 
 在 Spark 桌面终端加 `--show`，可在窗口的下拉框中切换中文类别。`--target` 可指定打开窗口时的初始类别。
@@ -105,7 +86,7 @@ YOLO_CONFIDENCE=0.60 \
 EDGE_MARGIN=64 \
 ORBBEC_SERIAL=CP2C5630002S \
 ORBBEC_WIDTH=848 ORBBEC_HEIGHT=480 \
-./start_yolo11m_convnext_foundationpose.sh
+bash tools/run_foundationpose.sh
 ```
 
 参数含义：
@@ -119,7 +100,7 @@ ORBBEC_WIDTH=848 ORBBEC_HEIGHT=480 \
 FoundationPose 的其他参数可追加到脚本后面，例如：
 
 ```bash
-./start_yolo11m_convnext_foundationpose.sh \
+bash tools/run_foundationpose.sh \
   --init-width 640 \
   --est-refine-iter 3
 ```
@@ -129,7 +110,7 @@ FoundationPose 的其他参数可追加到脚本后面，例如：
 默认输出到：
 
 ```text
-/home/zentek/robot_stack/sources/fdpose_yolo11m_convnext_pose_a48b537/var/export/spark-YYYYMMDD-HHMMSS/
+vision/foundationpose/var/export/spark-YYYYMMDD-HHMMSS/
 ```
 
 主要文件：
@@ -145,7 +126,7 @@ FoundationPose 的其他参数可追加到脚本后面，例如：
 可以先验证类别映射和输入文件，不打开相机：
 
 ```bash
-./start_yolo11m_convnext_foundationpose.sh --check --target '中财PVC110弯头'
+bash tools/run_foundationpose.sh --check --target '中财PVC110弯头'
 ```
 
 已在 Spark 上完成的离线检查包括：
@@ -172,6 +153,8 @@ FoundationPose 的其他参数可追加到脚本后面，例如：
 
 
 ## 11. Spark 桌面目录独立运行与移植记录（2026-12-15）
+
+以下为历史记录，原路径仅用于追溯，当前部署请使用第 2 节入口。
 
 本节记录将本地 `/home/fan/djlab_github_code/FoundationPose` 完整副本放到 Spark 桌面目录后，实际遇到的问题与验证结果。测试目录为：
 

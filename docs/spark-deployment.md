@@ -1,18 +1,47 @@
 # DGX Spark 部署与验收
 
-目标机是 `spark-d842`，运行 Ubuntu 24.04、ROS 2 Jazzy。打开两个独立的终端，分别使用 A7 SDK 的系统 Python venv 和视觉的 GPU Python 环境。从工作区根目录执行 A7 命令，从 `fdpose/` 执行视觉命令。
+目标机是 `spark-d842`，运行 Ubuntu 24.04、ROS 2 Jazzy。打开两个独立的终端，分别使用 A7 SDK 的系统 Python venv 和视觉的 GPU Python 环境。未特别标注时，以下命令均从工作区根目录执行。
+
+## 已部署的工作区
+
+在 Spark 的 `~/linkerbot_ws` 根目录运行离线检查。它会校验 31 个视觉资源，加载本地 SDK 和 Orbbec 消息，用 `grasp_rgbd/` 中保存的样例执行 GPU 位姿估计，运行固定桌面 MuJoCo 抓取并检查 A7 Lite/O6 传送带仿真控制接口。不启动相机或控制机器人。
+
+```bash
+bash tools/check_spark_runtime.sh --tests
+```
+
+去掉 `--tests` 可跳过 pytest。保留该参数时，测试使用独立 ROS 域 191，可用 `LINKERBOT_TEST_DOMAIN` 指定空闲域。脚本将仿真和视觉环境的包目录追加到测试导入路径末尾，保留 Jazzy 的 NumPy 与 OpenCV 组合。
+
+### 同机新检出
+
+1. 先用 Git LFS 拉取主项目的模型文件。按下方步骤准备视觉工程的上游源码、权重和引擎。
+2. 准备固定版本的 SDK 和两套仿真模型。传送带使用 `linker-sim-mujoco` 的 v1.0.0，脚本会检出对应的资产子模块、拉取 A7 Lite、底座和 O6 网格并应用 [兼容补丁](../tools/linker-sim-conveyor.patch)。补丁只用于仿真。重新执行会检查版本和补丁，保留已有工作树。
+
+```bash
+export PATH="$PWD/.venvs/git-lfs/usr/bin:$PATH"  # 可直接使用系统已有的 git-lfs
+python3 tools/fetch_vendor_deps.py --with-hand --with-sim-reference --with-conveyor
+```
+
+3. 已有同一台 ARM64 Spark 上验证过的 Python 3.12 环境时，可以一次性导入。参数依次指向 A7 venv、MuJoCo venv、带 PyTorch 和 TensorRT 的视觉 Conda 环境、含 `opt/ros/jazzy/` 和 `usr/` 的 Orbbec 二进制目录。需有 rsync、Python venv、Conda 和可用的本机 Conda 包缓存。可设置 `CONDA_EXE` 指定 Conda 可执行文件。导入不会启动硬件或覆盖已有环境。
+
+```bash
+bash tools/prepare_spark_runtime.sh "$ARM_VENV" "$MUJOCO_VENV" "$VISION_CONDA" "$ORBBEC_OVERLAY"
+bash tools/check_spark_runtime.sh --tests
+```
+
+导入与下方从头安装任选一种。导入脚本新建 venv，复制同机依赖并重建命令入口，重新安装本工作区的 SDK。视觉环境使用 `conda create --offline --copy --clone`。仿真环境在自己的包之后查找工作区视觉环境中的 PyTorch 和 PyYAML。导入结束后不需要加载原部署目录。现场 `camera_calibration/` 和 `Log/` 独立管理，换机或改装后要重新核对。
 
 ## A7 SDK 环境
 
 从旧版工作区迁移时，先备份原 `linkerbot-deps/` 和 `src/linkerbot-arm-ros2/` 中的现场改动。更新主仓库后，用下面的脚本准备 `third_party/`。需要继续使用旧驱动配置时，先核对当前接线和自动使能设置再迁移。
 
-Spark 已有 `$HOME/.venvs/linkerbot-arm-jazzy`。使用系统 Python 3.12，系统依赖为 `python3-venv` 和 `ros-jazzy-pinocchio`。安装基础 SDK 即可使用系统 Pinocchio。首次创建 venv 或需要让现有 venv 指向本工作区固定的 SDK 提交时，执行下列安装步骤。已有工作区迁移后也要重新执行，以更新 venv 的可编辑安装路径。
+A7 环境默认位于工作区 `.venvs/linkerbot-arm-jazzy`。使用系统 Python 3.12，系统依赖为 `python3-venv` 和 `ros-jazzy-pinocchio`。安装基础 SDK 即可使用系统 Pinocchio。首次创建 venv 或需要让现有 venv 指向本工作区固定的 SDK 提交时，执行下列安装步骤。已有工作区迁移后也要重新执行，以更新 venv 的可编辑安装路径。
 
 ```bash
 python3 tools/fetch_vendor_deps.py
 source /opt/ros/jazzy/setup.bash
-/usr/bin/python3 -m venv --system-site-packages "$HOME/.venvs/linkerbot-arm-jazzy"
-A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
+/usr/bin/python3 -m venv --system-site-packages "$PWD/.venvs/linkerbot-arm-jazzy"
+A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 A7_CONSTRAINTS="$PWD/third_party/linkerbot-arm-python/constraints/ros-jazzy.txt"
 "$A7_PY" -m pip install -c "$A7_CONSTRAINTS" \
   -e './third_party/linkerbot-transport[can]' \
@@ -24,7 +53,7 @@ A7_CONSTRAINTS="$PWD/third_party/linkerbot-arm-python/constraints/ros-jazzy.txt"
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
+A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 "$A7_PY" -c 'from linkerbot_arm.arm.kinetix import ArmKinetix; print(ArmKinetix.from_builtin("a7", "right").forward_kinematics([0.0] * 7))'
 ```
 
@@ -53,37 +82,25 @@ sudo ip link set dev "$A7_CAN" up
 
 ## 视觉验证
 
-Spark 复用 `$HOME/robot_stack/envs/fdpose-spark` 的 Python 3.12 CUDA 环境。`fdpose/scripts/jetson_setup.sh` 的环境安装阶段面向 Jetson L4T。源码和权重见 [fdpose 版本清单](../fdpose/config/upstream.json)与[资产说明](../fdpose/README.md#安装)。
+使用内置 [vision/foundationpose](../vision/foundationpose/README.md)。在工作区 `.venvs/fdpose-unified` 下准备兼容 Spark 的 Python 3.12、CUDA、PyTorch 和 TensorRT 环境。不要直接搬移已有 venv 的目录。按[版本清单](../vision/foundationpose/config/upstream.json)准备视觉工程内的 `third_party/FoundationPose` 和 `third_party/sam2`，核对补丁、ARM64 原生扩展、权重、引擎及[资源清单](../vision/foundationpose/LOCAL_DOWNLOAD.md)。新检出不含被 Git 忽略的本机资源。
 
-在 Spark 的新 `fdpose` 检出中可复用现有的 FoundationPose 和 SAM2 源码。确认版本与清单一致，FoundationPose 已应用兼容补丁且具备上游权重。以下命令适用于尚未准备这两个目录的检出。
+### 离线预检
 
 ```bash
-VISION_SOURCES="$HOME/robot_stack/sources/fdpose_gj/third_party"
-mkdir -p third_party
-ln -sT -- "$VISION_SOURCES/FoundationPose" third_party/FoundationPose
-ln -sT -- "$VISION_SOURCES/sam2" third_party/sam2
+(cd vision/foundationpose && sha256sum -c docs/spark_runtime_resources_20261215.sha256)
+bash tools/run_foundationpose.sh --check
 ```
 
-### 离线样例
-
-进入 `fdpose/`，按部署说明准备已应用兼容补丁的 FoundationPose 源码、上游权重和 `demo_data/mustard0`。Spark 上已放置样例的路径是 `$HOME/robot_stack/sources/fdpose_gj/third_party/FoundationPose`，可直接用于 GPU 验收。
+预检只核对文件和目标参数。要单独检查 GPU 运行环境，可运行以下命令。
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-export FDPOSE_PYTHON="$HOME/robot_stack/envs/fdpose-spark/bin/python"
-export PYTHONNOUSERSITE=1
-FOUNDATIONPOSE_ROOT="$HOME/robot_stack/sources/fdpose_gj/third_party/FoundationPose"
-DEMO_RUN="$(mktemp -d)"
-"$FDPOSE_PYTHON" -B -c 'import torch, rclpy, nvdiffrast.torch, pytorch3d._C; x = torch.ones((16, 16), device="cuda"); print(torch.cuda.get_device_name(), (x @ x)[0, 0].item())'
-"$FDPOSE_PYTHON" -B "$FOUNDATIONPOSE_ROOT/run_demo.py" \
-  --debug 0 --debug_dir "$DEMO_RUN/demo"
+"$PWD/.venvs/fdpose-unified/bin/python" -B -c 'import torch, rclpy, nvdiffrast.torch, pytorch3d._C; x = torch.ones((16, 16), device="cuda"); print(torch.cuda.get_device_name(), (x @ x)[0, 0].item())'
 ```
-
-检查 `"$DEMO_RUN/demo/ob_in_cam"` 中连续多帧的 4×4 位姿文件为有限值。
 
 ### 相机与 ROS 2 位姿
 
-Gemini 使用 Orbbec ROS 2 驱动。把 [上游清单](../fdpose/config/upstream.json)中的 Orbbec v1.5.21 放到 `fdpose/third_party/OrbbecSDK_ROS2`。使用系统 `colcon`，在 `fdpose/` 中构建 ROS 包。视觉节点由 `FDPOSE_PYTHON` 运行。Jazzy 基础环境上缺少相机构建依赖时，由管理员安装以下包。
+将 OrbbecSDK_ROS2 v1.5.21 放入 `vision/foundationpose/third_party/OrbbecSDK_ROS2`。Jazzy 基础环境上缺少相机构建依赖时，由管理员安装以下包。
 
 ```bash
 sudo apt install libdw-dev libgflags-dev libgoogle-glog-dev nlohmann-json3-dev \
@@ -93,46 +110,21 @@ sudo apt install libdw-dev libgflags-dev libgoogle-glog-dev nlohmann-json3-dev \
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-colcon build --symlink-install --base-paths src third_party/OrbbecSDK_ROS2 \
-  --packages-up-to fdpose_bringup
+(cd vision/foundationpose && colcon build --symlink-install --base-paths third_party/OrbbecSDK_ROS2 --packages-up-to orbbec_camera)
 ```
 
-在相机、位姿和订阅端的终端中，从 `fdpose/` 加载同一套 ROS 设置。`117` 是本机联调所用的 ROS 域。
+确认相机空闲后运行内部视觉入口。它会加载 `vision/foundationpose/install/local_setup.bash` 并自行启动相机。单独使用抓取程序时由抓取程序管理驱动，避免重复启动。多个终端使用相同的 ROS 域。
+
+```bash
+export ROS_DOMAIN_ID=117 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+bash tools/run_foundationpose.sh --ros-pose-topic /fdpose/pose
+```
+
+另开终端检查消息。
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-source install/local_setup.bash
 export ROS_DOMAIN_ID=117 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
-export FDPOSE_ROOT="$PWD"
-export FDPOSE_PYTHON="$HOME/robot_stack/envs/fdpose-spark/bin/python"
-export PYTHONNOUSERSITE=1
-```
-
-在相机和位姿终端中将 `CAMERA_SERIAL` 设置为同一台实物的序列号。启动 Gemini 对齐取流。
-
-```bash
-: "${CAMERA_SERIAL:?请先设置现场相机序列号}"
-ros2 launch orbbec_camera gemini_330_series.launch.py \
-  camera_name:=gemini serial_number:="$CAMERA_SERIAL" \
-  color_width:=1280 color_height:=720 color_fps:=30 \
-  depth_width:=1280 depth_height:=720 depth_fps:=30 \
-  depth_registration:=true align_mode:=SW enable_frame_sync:=true \
-  frame_aggregate_mode:=full_frame enable_depth_scale:=true \
-  publish_tf:=false trigger_out_enabled:=false
-```
-
-用默认插座资产测试时，将对应的实物放入相机视野。在位姿终端运行以下命令。
-
-```bash
-ros2 launch fdpose_bringup fdpose_live.launch.py \
-  project_root:="$FDPOSE_ROOT" python:="$FDPOSE_PYTHON" \
-  serial:="$CAMERA_SERIAL" frames:=0 \
-  output:="artifacts/spark-$(date +%Y%m%d-%H%M%S)"
-```
-
-管件测试需要三份匹配的资产。启动时用 `mesh:=` 指定管件 CAD 网格，`geometry:=` 指定含 `units` 与 `cad_to_target` 的 JSON，`weights:=` 指定管件检测权重。如需设置 `--class-id` 或 `--mesh-units`，使用 [fdpose CLI](../fdpose/README.md#cli-参数)。
-
-```bash
 ros2 topic echo /fdpose/pose --once
 ros2 topic hz /fdpose/pose
 ```
@@ -145,8 +137,8 @@ ros2 topic hz /fdpose/pose
 
 ```bash
 python3 tools/fetch_vendor_deps.py --sim-only --with-sim-reference
-python3 -m venv "$HOME/.venvs/linkerbot-mujoco"
-SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
+python3 -m venv "$PWD/.venvs/linkerbot-mujoco"
+SIM_PY="$PWD/.venvs/linkerbot-mujoco/bin/python"
 "$SIM_PY" -m pip install 'mujoco==3.17.0'
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
 "$SIM_PY" tools/inspect_mujoco_model.py --model "$A7_O6_MJCF"
@@ -169,7 +161,7 @@ export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_d
 ```bash
 python3 tools/fetch_vendor_deps.py --with-hand
 source /opt/ros/jazzy/setup.bash
-A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
+A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 A7_CONSTRAINTS="$PWD/third_party/linkerbot-arm-python/constraints/ros-jazzy.txt"
 "$A7_PY" -m pip install -c "$A7_CONSTRAINTS" \
   -e './third_party/linkerbot-transport[can,canfd]' \

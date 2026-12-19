@@ -1,28 +1,66 @@
 # linkerbot_ws
 
-A7 管件分拣工作区。视觉与机械臂控制部署在同一台 DGX Spark 上，使用各自的 Python 环境。A7 的默认调试入口直接调用 Python SDK，通过 SocketCAN 读取反馈和预检 TCP 位姿。
+A7 + O6 管件抓取工作区。视觉推理与机械臂控制部署在同一台 DGX Spark 上，使用各自的 Python 环境。从仓库根目录运行下列入口。
+
+## 先选入口
+
+| 任务 | 入口 | 设备与动作 |
+| --- | --- | --- |
+| 离线查看参数 | `python tools/grasp_pipe.py --help` | 不启动相机或机器人 |
+| U009 视觉识别 | [vision/README.md](vision/README.md) | 独立视觉推理，实时模式使用相机 |
+| 单帧识别和 IK | [tools/plan_pipe_grasp.py](tools/plan_pipe_grasp.py) | 使用相机和 A7，只读规划 |
+| 仅测传送带速度 | `tools/grasp_pipe.py --perception rgbd-fast --measure-conveyor-speed` | 使用相机和标定，不连接 A7/O6 |
+| 左臂动态抓取预检 | [tools/grasp_pipe.py](tools/grasp_pipe.py) | 默认不运动，仍读取 A7/O6、相机、标定和轨迹 CSV |
+| ROS 2 位姿桥与固定工位抓取 | [src/pipe_sorting](src/pipe_sorting/README.md) | 独立流程，使用自己的配置和执行条件 |
+
+**真机提示**　[启动脚本](tools/start_grasp_execute.sh)和[预览保存脚本](tools/run_grasp_execute.py)均内置 `--execute`。首次确认后，机械臂会先回放轨迹，再检测管件。请勿用这两个脚本做只读检查。接口、默认值及阶段确认见 [Spark 抓取说明](tools/README.spark.md#真机管件抓取自动命令-o6-闭合)。
+
+## 目录与数据
 
 ```text
 linkerbot_ws/
-├── fdpose/                  视觉定位与模型资产（Git 子模块）
+├── tools/                   抓取主程序、标定、回放、A7 与 O6 调试
+├── vision/                  工作区内置 FoundationPose 工程与 U009 坐标配置
+├── conveyor_grasp_bundle/   DN110 抓取库、几何拟合与传送带仿真脚本
+├── guiji/                   管件碰撞网格及验证数据
+├── grasp_rgbd/              RGB-D 样例与候选可视化
+├── o6_success1_deploy_copy2/ 独立 O6 部署副本
+├── fdpose/                  保留的旧视觉子模块，当前主链不依赖
 ├── third_party/             固定版本的硬件 SDK、可选驱动和仿真参考（Git 忽略）
 ├── src/pipe_sorting/         fdpose 位姿桥接、仿真与实机抓取
 ├── config/local/            本机配置与驱动补丁（按需创建，Git 忽略）
-├── tools/                   A7 与 O6 调试脚本
+├── camera_calibration/      本机标定（Git 忽略）
+├── Log/                     本机拖拽轨迹（Git 忽略）
 └── docs/                    CAN 映射与 Spark 部署说明
 ```
 
-## 检出默认链路
+## 离线开发与测试
 
-克隆主仓库后，在工作区根目录拉取固定版本的 A7 SDK、CAN 通信库和 `fdpose`。运行 `git lfs version` 确认 Git LFS 已安装。
+已部署的 Spark 工作区可直接运行 `bash tools/check_spark_runtime.sh --tests` 检查本机环境、离线视觉推理和仿真。新检出与环境导入见 [Spark 部署](docs/spark-deployment.md#同机新检出)，单轮传送带仿真见 [U009 复现命令](conveyor_grasp_bundle/README.md#spark-固定位置复现)。
+
+抓取流程由 `tools/grasp_pipe.py` 串联。[参数校验](tools/grasp_cli.py)、[RGB-D 观测与拟合](tools/grasp_observations.py)、[测速与拦截时间](tools/grasp_motion.py)、[候选筛选与连续 IK](tools/grasp_ik.py) 可分别检查。部署时一起同步 `tools/`。默认读取 `camera_calibration/calibration.json`、`conveyor_grasp_bundle/grasp_library/{library,object}.json` 和 `Log/` 最新的左臂拖拽 CSV。新检出需要另备现场标定和轨迹。
+
+在装有 pytest、NumPy、SciPy、OpenCV 和 MuJoCo 的开发环境运行。根目录 [pytest.ini](pytest.ini) 限定四个测试目录并配置 ROS 包的 Python 搜索路径。
 
 ```bash
-python3 tools/fetch_vendor_deps.py
-git submodule update --init --recursive -- fdpose
-git -C fdpose lfs pull
+python -m pytest -q tools/tests
+python -m pytest -q -rs
 ```
 
-原厂库的地址和提交号记录在 [依赖脚本](tools/fetch_vendor_deps.py)。脚本会保留现有检出的改动，遇到不同提交会提示当前版本。需要分发原厂库的项目修改时，把源码推到自己的 Fork，再更新脚本中的地址和提交号。修改 `fdpose` 时，先推视觉仓库，再更新主仓库的子模块引用。Spark 的 FoundationPose 源码和上游权重见 [视觉部署步骤](docs/spark-deployment.md#视觉验证)。
+ROS 2 通信测试需要 `rclpy` 和 `geometry_msgs`。三项[旧圆管抓取库测试](conveyor_grasp_bundle/README.md#测试数据)缺少对应文件时会跳过，合成数据测试单独运行。离线测试不能证明现场标定精度、路径无碰撞或夹持成功。
+
+## 工作区内的依赖
+
+从根目录运行 `python3 tools/fetch_vendor_deps.py --with-hand`，获取[固定版本](tools/fetch_vendor_deps.py)的 A7、O6 和通信 SDK。工具在导入时核查 `third_party/` 下的源码，缺失时停止。视觉主链直接读取 `vision/foundationpose/`，不需要初始化旧的 `fdpose` 子模块。
+
+| 资源 | 工作区默认路径 | 显式覆盖 |
+| --- | --- | --- |
+| A7/O6 脚本解释器 | `.venvs/linkerbot-arm-jazzy/bin/python` | `A7_PY` |
+| 视觉解释器 | `.venvs/fdpose-unified/bin/python` | `FDPOSE_PYTHON` |
+| Orbbec ROS 2 环境 | `vision/foundationpose/install/local_setup.bash` | `FDPOSE_ORBBEC_SETUP` |
+| FoundationPose、SAM2 和引擎 | `vision/foundationpose/third_party/`、`models/`、`var/engines/`（相对视觉工程） | 见[视觉部署](docs/spark-deployment.md#视觉验证) |
+
+虚拟环境、原厂 SDK、视觉上游源码、部分权重和驱动构建产物不随 Git 检出。使用 Git LFS 拉取受其管理的模型后，仍需按[部署说明](docs/spark-deployment.md)准备本机依赖。ROS 2、CUDA 和系统驱动仍由目标机提供。
 
 机台专用配置和本地补丁放在 `config/local/`。A7 调试继续通过 `A7_CAN` 传入现场核对的 CAN 接口。相机外参、TCP 偏移和管件配置随分拣流程接入，由主项目管理。
 
@@ -32,7 +70,7 @@ git -C fdpose lfs pull
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
+A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 : "${A7_CAN:?请先设置已核实的右臂接口}"
 "$A7_PY" tools/arm_probe.py --can "$A7_CAN" --side right
 ```
@@ -45,9 +83,9 @@ A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
 
 探测与预检均由 SDK 完成。重复性和回零保持见 [A7 工具说明](tools/README.md)。
 
-## 视觉与分拣
+## ROS 2 视觉与固定工位分拣
 
-先在现有的 Spark 视觉环境用离线样例验证 CUDA 推理，再启动 RGB-D 相机和 `fdpose`，在同机检查 `/fdpose/pose`。该话题使用 `geometry_msgs/msg/PoseStamped`，位姿在相机光学坐标系中。具体命令和管件资产的配置方式见 [Spark 部署与验收](docs/spark-deployment.md#视觉验证)。
+用 `bash tools/run_foundationpose.sh --check` 检查内部视觉资源，再启动带 `--ros-pose-topic /fdpose/pose` 的 RGB-D 视觉入口，在同机检查 `/fdpose/pose`。该话题使用 `geometry_msgs/msg/PoseStamped`，位姿在相机光学坐标系中。具体命令和管件资产的配置方式见 [Spark 部署与验收](docs/spark-deployment.md#视觉验证)。
 
 视觉桥发布 A7 基座系下同一采集时刻的 TCP 候选和管件原点。独立的抓取程序可在 MuJoCo 中运行，也可使用现场标定的配置驱动右 A7/O6 在静止工位提管、验证并放回。实机入口默认预检，显式传入 `--execute` 才进入动作阶段。[运行方式与现场配置](src/pipe_sorting/README.md)
 
@@ -59,7 +97,7 @@ A7_PY="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
 
 ```bash
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
-SIM_PY="$HOME/.venvs/linkerbot-mujoco/bin/python"
+SIM_PY="$PWD/.venvs/linkerbot-mujoco/bin/python"
 "$SIM_PY" tools/inspect_mujoco_model.py --model "$A7_O6_MJCF"
 "$SIM_PY" -m mujoco.viewer --mjcf="$A7_O6_MJCF"
 ```

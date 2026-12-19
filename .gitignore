@@ -4,6 +4,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .venv/
+/.venvs/
 venv/
 
 # ROS 2 / colcon 构建产物
@@ -27,4 +28,5 @@ Thumbs.db
 /Log/
 /camera_calibration/
 /camera_captures/
+/conveyor_grasp_bundle/outputs/
 /Live Orbbec RGB-D *screenshot*.png

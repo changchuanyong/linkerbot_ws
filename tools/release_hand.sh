@@ -50,7 +50,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-PYTHON="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
+PYTHON="${A7_PY:-$WORKSPACE/.venvs/linkerbot-arm-jazzy/bin/python}"
 if [[ ! -x "$PYTHON" ]]; then
     echo "[release_hand] Python venv not found: $PYTHON" >&2
     exit 1

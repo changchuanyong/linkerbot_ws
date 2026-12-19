@@ -1,0 +1,92 @@
+--- a/packages/linker-sim/src/linker_sim/backends/mujoco/backend.py
++++ b/packages/linker-sim/src/linker_sim/backends/mujoco/backend.py
+@@ -26,6 +26,7 @@
+     num_envs: int = 1
+     dt: float = 1.0 / 500.0
+     device: str = "cpu"
++    scene_xml: str | None = None
+ 
+ 
+ class MujocoSimBackend:
+@@ -62,7 +63,7 @@
+                 f"`python -m linker_robot_assets.composer.compose assets/workstations/{ws_name}`"
+             )
+ 
+-        self._model = mujoco.MjModel.from_xml_path(str(handle.mjcf_path))
++        self._model = mujoco.MjModel.from_xml_path(str(cfg.scene_xml or handle.mjcf_path))
+         self._model.opt.timestep = float(cfg.dt)
+         self._mimic_couplings = self._extract_and_disable_mimic_equalities()
+         self._data = mujoco.MjData(self._model)
+@@ -75,6 +76,11 @@
+ 
+         robot = MujocoRobot(self._model, self._data, handle)
+         robot._mimic_snap = self._apply_mimic_snap  # write_joint_state uses this
++        if cfg.scene_xml:
++            robot._actuator_for_joint = {
++                int(self._model.actuator_trnid[i, 0]): i for i in range(self._model.nu)
++                if self._model.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT
++            }
+         self.robots: dict[str, MujocoRobot] = {robot_name: robot}
+         self.rigid_bodies: dict = {}
+ 
+--- a/packages/linker-sim/src/linker_sim/backends/mujoco/robot.py
++++ b/packages/linker-sim/src/linker_sim/backends/mujoco/robot.py
+@@ -69,11 +69,6 @@
+         self.num_envs = 1
+         self.device = torch.device("cpu")
+ 
+-        if model.njnt != model.nv:
+-            raise ValueError(
+-                f"expected njnt == nv (1-DOF joints only), got njnt={model.njnt} nv={model.nv}"
+-            )
+-
+         self._root_body_id = mujoco.mj_name2id(
+             model, mujoco.mjtObj.mjOBJ_BODY, handle.base_link
+         )
+@@ -93,6 +88,8 @@
+                 jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
+                 if jid < 0:
+                     raise ValueError(f"joint {name!r} (role {role}) not in MJCF")
++                if int(model.jnt_type[jid]) not in (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE)):
++                    raise ValueError(f"Robot joint {name!r} must have one DOF")
+                 self._joint_names.append(name)
+                 self._joint_mj_ids.append(jid)
+                 self._qpos_adr.append(int(model.jnt_qposadr[jid]))
+@@ -157,6 +154,7 @@
+         # as torque every physics substep by apply_pd(); the backend calls it
+         # before each mj_step so tracking is recomputed per substep (decimation),
+         # matching a MuJoCo <position> servo. Empty = no active position command.
++        self._actuator_for_joint: dict[int, int] = {}
+         self._pd_target: dict[int, float] = {}
+ 
+         self._body_ids: dict[str, int] = {}
+@@ -324,7 +322,11 @@
+             # doesn't overwrite this joint's effort each substep.
+             self._pd_target.pop(int(col), None)
+             dof = self._dof_adr[col]
+-            self._data.qfrc_applied[dof] = float(eff[i])
++            if self._actuator_for_joint:
++                aid = self._actuator_for_joint[self._joint_mj_ids[col]]
++                self._data.ctrl[aid] = float(eff[i]) / self._model.actuator_gear[aid, 0]
++            else:
++                self._data.qfrc_applied[dof] = float(eff[i])
+ 
+     def set_joint_position_target(
+         self, targets: torch.Tensor, joint_ids: torch.Tensor
+@@ -348,9 +350,13 @@
+             dof = self._dof_adr[col]
+             q = float(self._data.qpos[qadr])
+             qd = float(self._data.qvel[dof])
+-            self._data.qfrc_applied[dof] = (
+-                self._kp[col] * (target - q) - self._kv[col] * qd
+-            )
++            torque = self._kp[col] * (target - q) - self._kv[col] * qd
++            if self._actuator_for_joint:
++                # Use the motor limits. Leave qfrc_applied for the gravity hook.
++                aid = self._actuator_for_joint[self._joint_mj_ids[col]]
++                self._data.ctrl[aid] = torque / self._model.actuator_gear[aid, 0]
++            else:
++                self._data.qfrc_applied[dof] = torque
+ 
+     def write_joint_state(
+         self,

@@ -15,8 +15,8 @@ def prepare_environment():
     if os.environ.get("LINKERBOT_GRASP_ROS_READY") == "1":
         return
     ros_setup = Path(os.environ.get("FDPOSE_ROS_SETUP", "/opt/ros/jazzy/setup.bash"))
-    overlay = Path(os.environ.get("FDPOSE_ORBBEC_SETUP", str(
-        Path.home() / "robot_stack/sources/fdpose_dn110/.runtime/orbbec-jazzy-setup.bash")))
+    default_overlay = Path(__file__).resolve().parents[1] / "vision/foundationpose/install/local_setup.bash"
+    overlay = Path(os.environ.get("FDPOSE_ORBBEC_SETUP") or default_overlay)
     for setup in (ros_setup, overlay):
         if not setup.is_file():
             raise FileNotFoundError(f"ROS camera setup not found: {setup}")

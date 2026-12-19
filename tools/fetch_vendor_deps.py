@@ -2,6 +2,7 @@
 """Check out the third-party dependencies pinned by this workspace."""
 
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +10,12 @@ from tempfile import TemporaryDirectory
 
 
 WORKSPACE = Path(__file__).resolve().parents[1]
+CONVEYOR_DEPENDENCY = (
+    "linker-sim-mujoco",
+    "https://github.com/linker-bot/linker-sim-mujoco.git",
+    "32139eb5571105cb046711d03faf7fe3e5da96ab",
+)
+ASSET_REVISION = "e9ecaf31fdbfe80c95debe56764a54f87a78e713"
 SDK_DEPENDENCIES = (
     (
         "linkerbot-transport",
@@ -59,6 +66,31 @@ def fetch(vendor_dir: Path, name: str, url: str, revision: str) -> None:
     print(f"{name}: {revision}", flush=True)
 
 
+def prepare_conveyor(repo: Path) -> None:
+    assets = repo / "packages/linker-robot-assets"
+    if not (assets / ".git").exists():
+        subprocess.run(
+            ["git", "submodule", "update", "--init", "--depth=1", "--", "packages/linker-robot-assets"],
+            cwd=repo, check=True, env=dict(os.environ, GIT_LFS_SKIP_SMUDGE="1"),
+        )
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=assets, text=True).strip()
+    if revision != ASSET_REVISION:
+        raise ValueError(f"Unexpected robot assets revision {revision}, expected {ASSET_REVISION}")
+    includes = ",".join(
+        f"src/linker_robot_assets/assets/components/{component}/**"
+        for component in ("arms/a7_lite", "bases/a7_lite_torso", "hands/linkerhand_o6")
+    )
+    subprocess.run(["git", "lfs", "pull", f"--include={includes}"], cwd=assets, check=True)
+    patch = str(WORKSPACE / "tools/linker-sim-conveyor.patch")
+    applied = subprocess.run(
+        ["git", "apply", "--reverse", "--check", patch], cwd=repo, stderr=subprocess.DEVNULL
+    )
+    if applied.returncode:
+        subprocess.run(["git", "apply", "--check", patch], cwd=repo, check=True)
+        subprocess.run(["git", "apply", patch], cwd=repo, check=True)
+    print(f"Conveyor patch ready, A7/O6 assets at {revision}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--with-ros2", action="store_true", help="also fetch the optional ROS 2 driver")
@@ -77,9 +109,10 @@ def main() -> int:
         action="store_true",
         help="also fetch the O6 hand SDK (not used by the arm tools)",
     )
+    parser.add_argument("--with-conveyor", action="store_true", help="prepare A7 Lite/O6 simulator and LFS meshes")
     args = parser.parse_args()
-    if args.sim_only and not args.with_sim_reference:
-        parser.error("--sim-only requires --with-sim-reference")
+    if args.sim_only and not (args.with_sim_reference or args.with_conveyor):
+        parser.error("--sim-only requires --with-sim-reference or --with-conveyor")
     if args.sim_only and (args.with_hand or args.with_ros2):
         parser.error("--sim-only cannot be combined with --with-hand or --with-ros2")
     dependencies = () if args.sim_only else SDK_DEPENDENCIES
@@ -96,6 +129,9 @@ def main() -> int:
         vendor_dir.mkdir(exist_ok=True)
         for name, url, revision in dependencies:
             fetch(vendor_dir, name, url, revision)
+        if args.with_conveyor:
+            fetch(vendor_dir, *CONVEYOR_DEPENDENCY)
+            prepare_conveyor(vendor_dir / CONVEYOR_DEPENDENCY[0])
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Vendor dependency setup failed: {error}", file=sys.stderr)
         return 1

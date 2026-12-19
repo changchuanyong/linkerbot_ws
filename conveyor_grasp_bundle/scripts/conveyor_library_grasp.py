@@ -392,7 +392,7 @@ def verify_library_grasps(**kwargs):
     library_paths = ([Path(path) for path in a.grasp_library]
                      if isinstance(a.grasp_library, (list, tuple))
                      else [Path(a.grasp_library)])
-    source_libraries = [(path, json.loads(path.read_text())) for path in library_paths]
+    source_libraries = [(path, json.loads(path.read_text(encoding="utf-8"))) for path in library_paths]
     library = source_libraries[0][1]
     dn110 = getattr(a, "object_model", "pipe") == "dn110mm-U009"
     simulation_pose = getattr(a, "pose_source", "rgbd") == "simulation"
@@ -505,6 +505,8 @@ def verify_library_grasps(**kwargs):
         m.actuator_ctrllimited[i] = 1
         m.actuator_ctrlrange[i] = [-controls["torque_limit_nm"], controls["torque_limit_nm"]]
     target = opened.copy()
+    # Transfer the six hand motors from the reset servo to the library controller.
+    c.release_hand_pd()
     c.library_runtime["hand_target"] = lambda values: target.__setitem__(slice(None), values)
     d.qpos[qh] = opened
     for e in couplings:

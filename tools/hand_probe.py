@@ -64,6 +64,8 @@ def run(args) -> int:
         return EXIT_BAD_ARG
 
     try:
+        from workspace_sdk import use_sdk
+        use_sdk("hand")
         from linkerbot_hand import (
             DiscoveryConfig,
             HandSide,

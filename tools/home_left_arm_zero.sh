@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 
-cd "$HOME/linkerbot_ws"
-source /opt/ros/jazzy/setup.bash
+set -eo pipefail
+WORKSPACE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$WORKSPACE"
+source "${FDPOSE_ROS_SETUP:-/opt/ros/jazzy/setup.bash}"
 export PYTHONDONTWRITEBYTECODE=1
 
-timeout --signal=INT 180s "$HOME/.venvs/linkerbot-arm-jazzy/bin/python" -u - <<'PY'
+timeout --signal=INT 180s "${A7_PY:-$WORKSPACE/.venvs/linkerbot-arm-jazzy/bin/python}" -u - <<'PY'
 import math
 import sys
 import time
 
 sys.path.insert(0, "tools")
+from workspace_sdk import use_sdk
+use_sdk("arm")
 from linkerbot_arm import A7
 from goto_pose import _settle
 

@@ -13,11 +13,12 @@ for setup in "${FDPOSE_ROS_SETUP:-}" "${FDPOSE_ORBBEC_SETUP:-}"; do
 done
 set -u
 
-python=${FDPOSE_PYTHON:-${CONDA_PREFIX:+$CONDA_PREFIX/bin/python}}
-if [[ -z "$python" || ! -x "$python" || ! -d "${python%/*}/../conda-meta" ]]; then
-  echo "Set FDPOSE_PYTHON in var/env.sh to the fdpose Conda Python, or activate that Conda environment." >&2
+python=${FDPOSE_PYTHON:-$root/../../.venvs/fdpose-unified/bin/python}
+if [[ ! -x "$python" ]]; then
+  echo "FoundationPose Python not found: $python" >&2
   exit 2
 fi
+export FDPOSE_ROOT="$root"
 unset PYTHONHOME
 export PYTHONNOUSERSITE=1
 export PYTHONPATH="$root/src/fdpose_perception${PYTHONPATH:+:$PYTHONPATH}"

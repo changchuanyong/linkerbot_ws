@@ -6,8 +6,8 @@ WORKSPACE="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 cd "$WORKSPACE"
 
 # ROS 2 and the Orbbec/Gemini overlay used by grasp_camera.py.
-source /opt/ros/jazzy/setup.bash
-ORBBEC_SETUP="$HOME/robot_stack/sources/fdpose_dn110/.runtime/orbbec-jazzy-setup.bash"
+source "${FDPOSE_ROS_SETUP:-/opt/ros/jazzy/setup.bash}"
+ORBBEC_SETUP="${FDPOSE_ORBBEC_SETUP:-$WORKSPACE/vision/foundationpose/install/local_setup.bash}"
 if [[ -f "$ORBBEC_SETUP" ]]; then
     source "$ORBBEC_SETUP"
 else
@@ -23,12 +23,13 @@ if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
     echo "[start] 未检测到 DISPLAY/WAYLAND_DISPLAY；无法显示 RGB-D palm pose 预览窗口" >&2
     exit 1
 fi
+export LINKERBOT_GRASP_ROS_READY=1
 export PYTHONDONTWRITEBYTECODE=1
 export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 ulimit -c 0
 
-PYTHON="$HOME/.venvs/linkerbot-arm-jazzy/bin/python"
+PYTHON="${A7_PY:-$WORKSPACE/.venvs/linkerbot-arm-jazzy/bin/python}"
 if [[ ! -x "$PYTHON" ]]; then
     echo "[start] Python venv not found: $PYTHON" >&2
     exit 1

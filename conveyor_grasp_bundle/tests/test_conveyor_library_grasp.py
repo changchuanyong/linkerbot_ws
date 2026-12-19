@@ -12,7 +12,33 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
+def synthetic_library(close_fraction=.48):
+    """Test-only horizontal cylinder, with local +Z pointing along world +X."""
+    center = np.array([.25, -.1, .9])
+    candidates = []
+    for i in range(60):
+        roll = (i % 24) * 15
+        theta = np.deg2rad(roll)
+        x, y, z = .08 * np.cos(theta), .08 * np.sin(theta), .05
+        c, s = np.cos(theta / 2), np.sin(theta / 2)
+        candidates.append({
+            "candidate_id": str(i), "roll_deg": roll, "tilt_deg": (i // 24) * 5,
+            "position_pipe_m": [x, y, z],
+            "position_world_m": center + [z, y, -x],
+            "quaternion_pipe_wxyz": [c, 0, 0, s],
+            "quaternion_world_wxyz": np.array([c, s, c, s]) / np.sqrt(2),
+        })
+    return {"frames": {"reference_pipe_position_world_m": center},
+            "control": {"close_fraction": close_fraction}, "candidates": candidates}
+
+
 class ConveyorLibraryTests(unittest.TestCase):
+    def saved_library(self, name):
+        path = ROOT / "grasp_library" / name
+        if not path.exists():
+            self.skipTest(f"External cylinder grasp library missing: {name}")
+        return json.loads(path.read_text(encoding="utf-8"))
+
     def test_visual_velocity_uses_rgbd_track_and_rejects_outlier(self):
         times = np.array([0., .12, .24, .36, .48])
         centers = np.column_stack((.31 + .002 * times, -.4 + .06 * times,
@@ -61,7 +87,12 @@ class ConveyorLibraryTests(unittest.TestCase):
         np.testing.assert_allclose(axis, [0, 0, 1])
 
     def test_upright_transfer_samples_valid_frames_and_skips_bottom_mouth(self):
-        library = json.loads((ROOT / 'grasp_library/pipe_od150_id138_length100_mass100g_o6_left_v2.json').read_text())
+        self.check_upright(self.saved_library("pipe_od150_id138_length100_mass100g_o6_left_v2.json"))
+
+    def test_synthetic_upright_transfer(self):
+        self.check_upright(synthetic_library())
+
+    def check_upright(self, library):
         center = np.array([.3, 0, .95])
         poses = list(module.library_world_poses(library, center, [0, 0, -1]))
         self.assertEqual(len(poses), len(library['candidates']) * 8)
@@ -75,7 +106,13 @@ class ConveyorLibraryTests(unittest.TestCase):
     def test_two_v6_libraries_keep_diverse_poses_and_candidate_specific_closure(self):
         paths = [ROOT / 'grasp_library/pipe_od150_id138_length100_mass100g_o6_left_v6.json',
                  ROOT / 'grasp_library/pipe_thumb_inside_lift100_close65_v6.json']
-        libraries = [(path, json.loads(path.read_text())) for path in paths]
+        self.check_diversity([(path, self.saved_library(path.name)) for path in paths])
+
+    def test_synthetic_candidate_specific_closure(self):
+        self.check_diversity([(Path("outside.json"), synthetic_library(.48)),
+                              (Path("inside.json"), synthetic_library(.65))])
+
+    def check_diversity(self, libraries):
         candidates = module.select_library_candidates(libraries, 48)
         self.assertEqual(len(candidates), 96)
         self.assertTrue(all(candidate['candidate_id'].startswith(path.stem + '/')
@@ -235,7 +272,12 @@ class ConveyorLibraryTests(unittest.TestCase):
             self.assertGreater(abs(np.dot(fitted_axis, axis)), .999)
 
     def test_object_symmetry_frame_preserves_reference_gravity(self):
-        library = json.loads((ROOT / "grasp_library/pipe_od150_id138_length100_mass100g_o6_left_v2.json").read_text())
+        self.check_gravity(self.saved_library("pipe_od150_id138_length100_mass100g_o6_left_v2.json"))
+
+    def test_synthetic_gravity_preservation(self):
+        self.check_gravity(synthetic_library())
+
+    def check_gravity(self, library):
         self.assertGreaterEqual(len(library["candidates"]), 16)
         center = np.array([.3, 0, .975])
         reference_center = np.array(library["frames"]["reference_pipe_position_world_m"])
@@ -243,6 +285,7 @@ class ConveyorLibraryTests(unittest.TestCase):
         # height relative to the pipe must remain unchanged at either mouth.
         rotation = np.array([[0., 1., 0.], [-1., 0., 0.], [0., 0., 1.]])
         poses = list(module.library_world_poses(library, center, [0, -1, 0]))
+        self.assertEqual(len(poses), len(library["candidates"]))
         for saved, transformed in zip(library["candidates"], poses):
             expected = center + rotation @ (saved["position_world_m"] - reference_center)
             np.testing.assert_allclose(transformed["position"], expected, atol=1e-10)

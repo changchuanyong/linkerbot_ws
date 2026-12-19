@@ -90,6 +90,8 @@ def main(argv=None) -> int:
     args = _parse_args(argv)
 
     try:
+        from workspace_sdk import use_sdk
+        use_sdk("arm")
         from linkerbot_arm import A7
     except ImportError as error:
         print(f"无法导入 linkerbot_arm：{error}", file=sys.stderr)

@@ -245,6 +245,8 @@ def validate_inputs(parser, args):
     for path in paths:
         if path is None or not path.is_file():
             parser.error(f"Input file not found: {path}")
+    if not (ROOT / "third_party/sam2/sam2/build_sam.py").is_file():
+        parser.error(f"Project SAM2 source not found: {ROOT / 'third_party/sam2'}")
     if not args.sam2_checkpoint.is_file():
         parser.error(f"SAM2 checkpoint not found: {args.sam2_checkpoint}")
     checkpoints = [args.sam2_checkpoint]

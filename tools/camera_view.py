@@ -45,7 +45,7 @@ def parse_args(argv=None):
         help="Do not open preview windows; use Ctrl-C to stop.",
     )
     parser.add_argument(
-        "--save-dir", type=Path, default=Path("camera_captures"),
+        "--save-dir", type=Path, default=Path(__file__).resolve().parents[1] / "camera_captures",
         help="Directory for saved RGB/depth frames and camera metadata.",
     )
     parser.add_argument(

@@ -63,11 +63,31 @@ def load_config(object_data):
     if not np.allclose(object_data["bounds_object_m"], config["bounds_object_m"], atol=1e-7):
         raise ValueError("Grasp-library object bounds differ from the U009 configuration")
     for relative, expected in config["sha256"].items():
-        actual = hashlib.sha256((ROOT / relative).read_bytes()).hexdigest()
+        path = ROOT / relative
+        payload = path.read_bytes()
+        # The body XML is stored with LF in Git. Hash binary CAD files byte for byte.
+        if path.suffix == ".xml":
+            payload = payload.replace(b"\r\n", b"\n")
+        actual = hashlib.sha256(payload).hexdigest()
         if actual != expected:
             raise ValueError(f"U009 coordinate mapping asset changed: {relative}")
     rigid_transform(config["T_target_object_m"], "T_target_object_m")
     return config
+
+
+def check_workspace(python, object_data):
+    """Check local inference inputs before the robot can stage the CSV trajectory."""
+    for path in (
+        python,
+        FDPOSE / "src/fdpose_perception/fdpose_perception/live_pose.py",
+        FDPOSE / "third_party/FoundationPose/estimater.py",
+        FDPOSE / "third_party/sam2/sam2/build_sam.py",
+    ):
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing FoundationPose dependency: {path}")
+    if not os.access(python, os.X_OK):
+        raise PermissionError(f"FoundationPose Python is not executable: {python}")
+    load_config(object_data)
 
 
 def object_pose(result, config, T_base_camera, camera_frame):
@@ -92,8 +112,7 @@ def add_arguments(parser):
     parser.add_argument("--perception", choices=("foundationpose", "rgbd-cad", "rgbd-fast"),
                         default="foundationpose", help="Object-pose backend (default: foundationpose)")
     parser.add_argument("--foundationpose-python", type=Path,
-                        default=Path(os.environ.get("FDPOSE_PYTHON",
-                            str(Path.home() / "robot_stack/envs/fdpose-unified/bin/python"))),
+                        default=Path(os.environ.get("FDPOSE_PYTHON") or ROOT / ".venvs/fdpose-unified/bin/python"),
                         help="Spark CUDA/TensorRT Python executable")
     parser.add_argument("--foundationpose-timeout", type=float, default=180.,
                         help="Maximum seconds for one RGB-D FoundationPose registration")
