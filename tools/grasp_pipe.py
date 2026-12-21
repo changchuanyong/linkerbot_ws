@@ -22,6 +22,7 @@ import foundationpose_grasp
 import goto_pose as goto
 import grasp_camera
 import grasp_cli
+import ik_parallel
 import plan_pipe_grasp as planner
 import replay_drag_state as replay
 
@@ -297,7 +298,7 @@ def run(args):
     # also keeps old dn110mm-U009_grasp_library/... command lines working.
     args.library = planner.resolve_grasp_data_path(args.library, "library")
     args.object = planner.resolve_grasp_data_path(args.object, "object")
-    with grasp_camera.session(args):
+    with ik_parallel.session(args), grasp_camera.session(args):
         if args.measure_conveyor_speed:
             return run_conveyor_speed_measurement(args)
         return run_grasp(args)

@@ -8,6 +8,7 @@ import numpy as np
 
 import foundationpose_grasp
 import goto_pose as goto
+import ik_parallel
 import plan_pipe_grasp as planner
 from grasp_motion import classify_belt_motion, estimate_joint_motion_seconds
 
@@ -386,11 +387,16 @@ def plan_library_grasp(
     def solve_full(item):
         """Solve grasp/lift after the pregrasp has been solved."""
         grasp_target, grasp_ik = get_pose_ik(arm, Pose, item["T_grasp_tcp"], item["q_pre"], limits)
+        audit = getattr(args, "ik_stage_audit", None)
+        if audit is not None:
+            audit.append((item["candidate"]["candidate_id"] + ":grasp", grasp_ik))
         if grasp_ik is None:
             diagnostics["grasp_ik_fail"] += 1
             return None
         _, q_grasp, grasp_pe, grasp_re, _ = grasp_ik
         lift_target, lift_ik = get_pose_ik(arm, Pose, item["T_lift_tcp"], q_grasp, limits)
+        if audit is not None:
+            audit.append((item["candidate"]["candidate_id"] + ":lift", lift_ik))
         if lift_ik is None:
             diagnostics["lift_ik_fail"] += 1
             return None
@@ -472,7 +478,8 @@ def plan_library_grasp(
 
     pregrasp_records = []
     pregrasp_seed_cache = []
-    for c in cand:
+
+    def prepare_pregrasp(c):
         # Shortlisting and fallback both draw from the already filtered pool.
         if intercept_mode:
             candidate_object_pose, contact_time_s = intercept_plans[c["candidate_id"]]
@@ -483,15 +490,6 @@ def plan_library_grasp(
             candidate_object_pose, {**library, "candidates": [c]}, object_data
         )
         _, T_palm, outward = next(pose_iter)
-        diagnostics["tested"] += 1
-        if fallback_enabled and diagnostics["tested"] == len(initial_candidates) + 1:
-            print(
-                f"[plan] initial shortlist exhausted ({len(initial_candidates)}); "
-                f"widening IK search to {len(cand)} candidates",
-                flush=True,
-            )
-        if diagnostics["tested"] % 50 == 0:
-            print(f"[plan] IK search progress: {diagnostics['tested']}/{len(cand)}", flush=True)
         # First solve at the candidate-specific interception pose.  Without
         # interception mode this is the measured second-frame pose; the normal
         # moving-scene arrival-time refinement remains active below.
@@ -502,34 +500,62 @@ def plan_library_grasp(
         T_pre_tcp = planner.palm_to_sdk_tcp_pose(T_pre, args.side, args.tcp)
         T_grasp_tcp = planner.palm_to_sdk_tcp_pose(T_palm, args.side, args.tcp)
         T_lift_tcp = planner.palm_to_sdk_tcp_pose(T_lift, args.side, args.tcp)
-        pre_seed = nearest_cached_seed(T_pre, pregrasp_seed_cache, current)
-        pre_target, pre_ik = get_pose_ik(arm, Pose, T_pre_tcp, pre_seed, limits)
-        if pre_ik is None and np.any(np.asarray(pre_seed) != np.asarray(current)):
+        pre_zyx = planner.pose_matrix_to_zyx(T_pre_tcp)
+        return {
+            "candidate": c,
+            "T_pre": T_pre,
+            "T_palm": T_palm,
+            "T_lift": T_lift,
+            "T_pre_tcp": T_pre_tcp,
+            "T_grasp_tcp": T_grasp_tcp,
+            "T_lift_tcp": T_lift_tcp,
+            "pre_zyx": pre_zyx,
+            "pre_target": Pose.from_list(pre_zyx),
+            "contact_time_s": contact_time_s,
+        }
+
+    def seed_for(record):
+        return nearest_cached_seed(record["T_pre"], pregrasp_seed_cache, current)
+
+    def serial_pregrasp(record, seed):
+        return ik_parallel.solve_pregrasp(arm, record["pre_target"], seed, current, limits)
+
+    # Keep the bounded first pass serial. Full searches and widened tails
+    # may speculate, but grasp/lift and time refinement stay in the parent.
+    serial_count = len(initial_candidates) if initial_limit > 0 else 0
+    for record, (pre_ik, retried) in ik_parallel.ordered_pregrasps(
+        args,
+        cand,
+        serial_count,
+        prepare_pregrasp,
+        seed_for,
+        serial_pregrasp,
+        current,
+        limits,
+        diagnostics,
+    ):
+        if getattr(args, "ik_audit", None) is not None:
+            args.ik_audit.append((record["candidate"]["candidate_id"], pre_ik, bool(retried)))
+        diagnostics["tested"] += 1
+        if fallback_enabled and diagnostics["tested"] == len(initial_candidates) + 1:
+            print(
+                f"[plan] initial shortlist exhausted ({len(initial_candidates)}); "
+                f"widening IK search to {len(cand)} candidates",
+                flush=True,
+            )
+        if diagnostics["tested"] % 50 == 0:
+            print(f"[plan] IK search progress: {diagnostics['tested']}/{len(cand)}", flush=True)
+        if retried:
             diagnostics["pregrasp_seed_fallback"] += 1
-            pre_target, pre_ik = get_pose_ik(arm, Pose, T_pre_tcp, current, limits)
         if pre_ik is None:
             diagnostics["pregrasp_ik_fail"] += 1
             continue
         _, q_pre, pre_pe, pre_re, _ = pre_ik
         diagnostics["pregrasp_solved"] += 1
-        pregrasp_seed_cache.append((np.asarray(T_pre[:3, 3], dtype=float), q_pre))
+        pregrasp_seed_cache.append((np.asarray(record["T_pre"][:3, 3], dtype=float), q_pre))
         pre_delta = max(abs(a - b) for a, b in zip(current, q_pre))
-        pregrasp_records.append(
-            {
-                "candidate": c,
-                "T_pre": T_pre,
-                "T_palm": T_palm,
-                "T_lift": T_lift,
-                "T_pre_tcp": T_pre_tcp,
-                "T_grasp_tcp": T_grasp_tcp,
-                "T_lift_tcp": T_lift_tcp,
-                "pre_target": pre_target,
-                "q_pre": q_pre,
-                "pre_delta": pre_delta,
-                "pre_residual": float(pre_pe + 0.25 * pre_re),
-                "contact_time_s": contact_time_s,
-            }
-        )
+        record.update(q_pre=q_pre, pre_delta=pre_delta, pre_residual=float(pre_pe + 0.25 * pre_re))
+        pregrasp_records.append(record)
 
         # The candidates are already ordered by the library's recommended and
         # validated priority. In the moving-scene path, stop as soon as one
@@ -551,6 +577,9 @@ def plan_library_grasp(
                             "initial_candidate_count": len(initial_candidates),
                             "search_pool_count": len(cand),
                             "candidate_count": diagnostics["tested"],
+                            "ik_workers": diagnostics["ik_workers"],
+                            "speculative_pregrasps": diagnostics["speculative_pregrasps"],
+                            "seed_replays": diagnostics["seed_replays"],
                             "pregrasp_ik_calls": diagnostics["tested"],
                             "fallback_enabled": fallback_enabled,
                             "full_ik_candidates": diagnostics["full_ik_evaluated"],
@@ -592,6 +621,9 @@ def plan_library_grasp(
             {
                 "seconds": round(planning_elapsed, 3),
                 "candidate_count": len(cand),
+                "ik_workers": diagnostics["ik_workers"],
+                "speculative_pregrasps": diagnostics["speculative_pregrasps"],
+                "seed_replays": diagnostics["seed_replays"],
                 "initial_candidate_count": len(initial_candidates),
                 "pregrasp_ik_calls": diagnostics["tested"],
                 "full_ik_candidates": diagnostics["full_ik_evaluated"],

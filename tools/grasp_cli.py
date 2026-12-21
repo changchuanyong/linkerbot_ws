@@ -145,6 +145,8 @@ def build_parser(description):
         action="store_false",
         help="关闭 IK 快速路径，先筛选完整 shortlist 后再按分数选择",
     )
+    p.add_argument("--ik-workers", type=int, default=0, help="0/1 serial, 2+ offline IK workers")
+    p.add_argument("--ik-batch-size", type=int, default=8)
     p.add_argument(
         "--dynamic-scene",
         dest="dynamic_scene",
@@ -387,6 +389,8 @@ def parse_args(argv, description):
         p.error("--candidate-limit 必须为非负整数")
     if args.ik_shortlist_size <= 0:
         p.error("--ik-shortlist-size 必须为正整数")
+    if not 0 <= args.ik_workers <= 32 or not 1 <= args.ik_batch_size <= 128:
+        p.error("invalid IK pool size")
     if args.motion_observation_interval <= 0:
         p.error("--motion-observation-interval 必须为正数")
     if args.max_motion_interval <= 0:
