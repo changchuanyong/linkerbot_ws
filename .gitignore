@@ -30,3 +30,7 @@ Thumbs.db
 /camera_captures/
 /conveyor_grasp_bundle/outputs/
 /Live Orbbec RGB-D *screenshot*.png
+
+# P7/O6 实验资料（不随主抓取流程分发）
+/jepa/
+/JEPA/
