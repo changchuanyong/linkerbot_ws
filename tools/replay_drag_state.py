@@ -108,7 +108,9 @@ def run(args):
     except ImportError as exc:
         raise RuntimeError("无法导入 linkerbot_arm；请使用 linkerbot-arm-jazzy venv") from exc
 
-    arm = A7(side="left", interface_name=args.can, world_frame="urdf")
+    from can_identity import resolve_arm
+    can = resolve_arm(args.can, "left")
+    arm = A7(side="left", interface_name=can, world_frame="urdf")
     enabled = False
     try:
         feedback = arm.get_feedback()

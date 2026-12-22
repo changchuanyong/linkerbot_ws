@@ -370,10 +370,12 @@ def _write_csv(path: str, rows) -> None:
 
 
 def _run(args, A7, Pose) -> int:
+    from can_identity import resolve_arm
+
     try:
         arm = A7(
             side="right",
-            interface_name=args.can,
+            interface_name=resolve_arm(args.can, "right"),
             tcp_offset=list(args.tcp),
             world_frame="urdf",
         )

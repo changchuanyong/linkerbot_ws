@@ -4,7 +4,7 @@
 Dry-run is the default. This script only controls the hand; it does not move A7.
 O6 percent targets must be calibrated for the actual hand/object before execution.
 
-"$PWD/.venvs/linkerbot-arm-jazzy/bin/python" -u tools/hand_close.py   --channel can2 --side left --target-percent 100 100 100 100 100 100   --speed 5 --timeout 60 --execute
+"$PWD/.venvs/linkerbot-arm-jazzy/bin/python" -u tools/hand_close.py   --channel can_left_hand --side left --target-percent 100 100 100 100 100 100   --speed 5 --timeout 60 --execute
 
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ JOINTS = ("thumb_flex", "thumb_abd", "index", "middle", "ring", "pinky")
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--channel", default="can2", help="O6 SocketCAN interface (detected on can2)")
+    p.add_argument("--channel", default="can_left_hand", help="O6 SocketCAN interface")
     p.add_argument("--side", choices=("left", "right"), default="left")
     p.add_argument("--target-percent", nargs=6, type=int, metavar=("THUMB_FLEX", "THUMB_ABD", "INDEX", "MIDDLE", "RING", "PINKY"),
                    help="six calibrated O6 targets, 0..100; lower flexion values are more curled")
@@ -50,14 +50,16 @@ def run(args):
     from linkerbot_hand import HandDevice
     from linkerbot_transport.can import CANTransport
 
-    hand = HandDevice(model="O6", side=args.side, transport=CANTransport(args.channel))
+    from can_identity import resolve_hand
+    channel = resolve_hand(args.channel, args.side)
+    hand = HandDevice(model="O6", side=args.side, transport=CANTransport(channel))
     try:
         hand.open()
         info = hand.get_device_info(timeout=1.0)
         if info.model != "O6" or info.side.value != args.side:
             raise RuntimeError(f"设备身份与指定 O6/{args.side} 不匹配：{info}")
         initial = hand.get_angles(timeout=1.0)
-        print(f"[hand] connected: O6 {info.side.value}, serial={info.serial_number}, channel={args.channel}")
+        print(f"[hand] connected: O6 {info.side.value}, serial={info.serial_number}, channel={channel}")
         print("[hand] joint order:", ", ".join(JOINTS))
         print("[hand] current percent:", list(initial.percent))
         try:

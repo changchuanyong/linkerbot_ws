@@ -81,7 +81,9 @@ def main(argv=None) -> int:
         return 5
 
     try:
-        arm = A7(side=args.side, interface_name=args.can)
+        from can_identity import resolve_arm
+        can = resolve_arm(args.can, args.side)
+        arm = A7(side=args.side, interface_name=can)
     except Exception as error:  # noqa: BLE001
         print(f"连接失败（CAN {args.can}）：{error}", file=sys.stderr)
         return 5

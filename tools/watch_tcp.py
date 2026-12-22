@@ -8,13 +8,13 @@ import time
 
 REFRESH_HZ = 30
 MAX_FEEDBACK_AGE_S = 0.3
-DEFAULT_CAN = {"right": "can0", "left": "can1"}
+DEFAULT_CAN = {"right": "can_right_arm", "left": "can_left_arm"}
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--side", choices=DEFAULT_CAN, default="right", help="臂侧，默认 right")
-    parser.add_argument("--can", help="CAN 接口，默认右臂 can0 / 左臂 can1")
+    parser.add_argument("--can", help="CAN 接口，默认右臂 can_right_arm / 左臂 can_left_arm")
     parser.add_argument(
         "--tcp", nargs=3, type=float, default=(0.0, 0.0, 0.0),
         metavar=("DX", "DY", "DZ"), help="末端坐标系下的 TCP 偏移（米），默认 0 0 0",
@@ -22,13 +22,15 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if not all(math.isfinite(offset) for offset in args.tcp):
         parser.error("--tcp 的 3 个值必须是有限数")
-    can = args.can if args.can is not None else DEFAULT_CAN[args.side]
+    requested = args.can if args.can is not None else DEFAULT_CAN[args.side]
 
     try:
         from workspace_sdk import use_sdk
         use_sdk("arm")
         from linkerbot_arm import A7
+        from can_identity import resolve_arm
 
+        can = resolve_arm(requested, args.side)
         with A7(
             side=args.side,
             interface_name=can,

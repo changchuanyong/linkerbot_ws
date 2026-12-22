@@ -54,7 +54,9 @@ def run(args) -> int:
 
     # Constructing A7 starts read-only feedback polling. No enable(), disable(),
     # set_control_mode(), or motion API is called in this script.
-    arm = A7(side="left", interface_name=args.can, world_frame="urdf")
+    from can_identity import resolve_arm
+    can = resolve_arm(args.can, "left")
+    arm = A7(side="left", interface_name=can, world_frame="urdf")
     rows = 0
     try:
         initial = arm.get_feedback()

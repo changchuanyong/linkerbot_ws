@@ -5,7 +5,7 @@ set -eo pipefail
 # 用法：
 #   tools/release_hand.sh              # 张开左手（会要求按 Enter 确认）
 #   tools/release_hand.sh --dry-run    # 只读当前角度，不发送动作
-#   tools/release_hand.sh --side right --channel can2 --speed 20
+#   tools/release_hand.sh --side right --channel can_right_hand --speed 20
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
@@ -16,7 +16,7 @@ usage() {
 用法: tools/release_hand.sh [--dry-run] [hand_close.py 参数...]
 
 默认执行：
-  --channel can2
+  --channel can_left_hand
   --side left
   --target-percent 100 100 100 100 100 100
   --speed 5
@@ -63,7 +63,7 @@ fi
 
 CMD=(
     "$PYTHON" -u "$WORKSPACE/tools/hand_close.py"
-    --channel can2
+    --channel can_left_hand
     --side left
     --target-percent 100 100 100 100 100 100
     --speed 5

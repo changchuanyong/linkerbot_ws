@@ -10,10 +10,10 @@
 用法
 ----
     # 阶段 0：只读，握手身份 + 读一次角度和故障字节
-    python tools/hand_probe.py --can can2
+    python tools/hand_probe.py --can can_left_hand
 
     # 阶段 1：绝对指位再复位（手指会动，先清空手部周围）
-    python tools/hand_probe.py --can can2 --close-test --percent 10
+    python tools/hand_probe.py --can can_left_hand --close-test --percent 10
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ EXIT_READ = 4
 EXIT_CONNECT = 5
 EXIT_INTERRUPTED = 130
 
-DEFAULT_CAN = "can2"
+DEFAULT_CAN = "can_left_hand"
 
 
 def _format(values) -> str:
@@ -78,10 +78,11 @@ def run(args) -> int:
         print("先安装 third_party/linkerbot-hand-python（见 docs/spark-deployment.md）", file=sys.stderr)
         return EXIT_BAD_ARG
 
-    # 只扫 --can 指定的接口，避免多头适配器上握到另一只手。
+    from can_identity import resolve_hand
     try:
+        can = resolve_hand(args.can, args.side)
         report = discover_hands(
-            DiscoveryConfig(channels=(args.can,)),
+            DiscoveryConfig(channels=(can,)),
             source=SocketCANDiscoverySource(),
         )
     except Exception as error:  # 发现阶段的错误类型较多，统一报告
@@ -89,14 +90,14 @@ def run(args) -> int:
         return EXIT_CONNECT
 
     if not report.candidates:
-        print(f"{args.can} 上没有应答身份查询的手", file=sys.stderr)
+        print(f"{can} 上没有应答身份查询的手", file=sys.stderr)
         return EXIT_CONNECT
     if len(report.candidates) > 1:
-        print(f"{args.can} 上有 {len(report.candidates)} 只手，脚本只处理单只", file=sys.stderr)
+        print(f"{can} 上有 {len(report.candidates)} 只手，脚本只处理单只", file=sys.stderr)
         return EXIT_BAD_ARG
     candidate = report.candidates[0]
     if candidate.wire_protocol is not TransportKind.CAN:
-        print(f"{args.can} 判定为 {candidate.wire_protocol}，本脚本只验证经典 CAN", file=sys.stderr)
+        print(f"{can} 判定为 {candidate.wire_protocol}，本脚本只验证经典 CAN", file=sys.stderr)
         return EXIT_BAD_ARG
 
     side = None if args.side == "auto" else HandSide(args.side)

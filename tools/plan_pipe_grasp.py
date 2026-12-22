@@ -981,7 +981,9 @@ def run_plan(args):
         import goto_pose as goto
     except ImportError as exc:
         raise RuntimeError(f"Cannot load workspace A7 SDK: {exc}") from exc
-    arm = A7(side=args.side, interface_name=args.can, tcp_offset=args.tcp, world_frame="urdf")
+    from can_identity import resolve_arm
+    can = resolve_arm(args.can, args.side)
+    arm = A7(side=args.side, interface_name=can, tcp_offset=args.tcp, world_frame="urdf")
     try:
         current_pose = arm.get_pose()
         current_angles = list(arm.get_angles())

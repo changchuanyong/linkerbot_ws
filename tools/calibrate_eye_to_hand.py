@@ -1081,7 +1081,7 @@ def parse_args(argv=None):
     parser.add_argument("--no-preview", action="store_true")
     parser.add_argument("--no-rgb-denoise", action="store_true",
                         help="Use unfiltered RGB for AprilTag detection and preview")
-    parser.add_argument("--can", default="can0")
+    parser.add_argument("--can", default="can_right_arm")
     parser.add_argument("--side", choices=("left", "right"), default="right")
     parser.add_argument("--tcp", nargs=3, type=float, default=[0.0, 0.0, 0.0],
                         metavar=("DX", "DY", "DZ"),
@@ -1194,10 +1194,12 @@ def run(args):
         # Initial-pose check-only is pure robot IK, not a visibility check.
         if not (args.initial_pose and args.check_only):
             camera = OrbbecCamera(args)
+        from can_identity import resolve_arm
         try:
+            can = resolve_arm(args.can, args.side)
             arm = A7(
                 side=args.side,
-                interface_name=args.can,
+                interface_name=can,
                 tcp_offset=list(args.tcp),
                 world_frame="urdf",
             )

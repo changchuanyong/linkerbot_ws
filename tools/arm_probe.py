@@ -7,10 +7,10 @@
 用法
 ----
     # 阶段 0：只读
-    python tools/arm_probe.py --can can0 --side right
+    python tools/arm_probe.py --can can_right_arm --side right
 
     # 阶段 1：测使能下垂（臂会短暂失能再使能，确认已托住或周围安全）
-    python tools/arm_probe.py --can can0 --side right --enable-test
+    python tools/arm_probe.py --can can_right_arm --side right --enable-test
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ def _parse_args(argv):
         description="A7 只读探测（默认不使能、不运动）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--can", default="can0", help="CAN 接口，默认 can0")
+    parser.add_argument("--can", default="can_right_arm", help="CAN 接口，默认 can_right_arm")
     parser.add_argument(
         "--side", default="right", choices=("left", "right"), help="左臂 61-67 / 右臂 51-57"
     )
@@ -97,20 +97,27 @@ def main(argv=None) -> int:
         print(f"无法导入 linkerbot_arm：{error}", file=sys.stderr)
         return 5
 
+    from can_identity import resolve_arm
+
+    try:
+        can = resolve_arm(args.can, args.side)
+    except Exception as error:  # noqa: BLE001 - 身份识别失败要原始原因
+        print(f"CAN 接口识别失败（{args.can} / side={args.side}）：{error}", file=sys.stderr)
+        return 5
     try:
         arm = A7(
             side=args.side,
-            interface_name=args.can,
+            interface_name=can,
             tcp_offset=list(args.tcp),
             world_frame=args.world_frame,
         )
     except Exception as error:  # noqa: BLE001 - 连接失败要原始原因
-        print(f"连接失败（CAN {args.can}）：{error}", file=sys.stderr)
+        print(f"连接失败（CAN {can}）：{error}", file=sys.stderr)
         return 5
 
     enabled_by_us = False
     try:
-        print(f"CAN {args.can} / side={args.side} / world_frame={args.world_frame}")
+        print(f"CAN {can} / side={args.side} / world_frame={args.world_frame}")
         print(f"TCP 偏移：{list(args.tcp)}")
         print(f"关节限位：{[tuple(round(v, 3) for v in limit) for limit in arm.get_joint_limits()]}")
         print(f"当前 TCP：{_pose_line(arm.get_pose())}")

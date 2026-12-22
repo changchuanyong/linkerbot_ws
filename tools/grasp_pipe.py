@@ -76,6 +76,8 @@ def connect_o6(side, channel):
     from linkerbot_hand import HandDevice
     from linkerbot_transport.can import CANTransport
 
+    from can_identity import resolve_hand
+    channel = resolve_hand(channel, side)
     hand = HandDevice(model="O6", side=side, transport=CANTransport(channel))
     hand.open()
     info = hand.get_device_info(timeout=1.0)
@@ -363,7 +365,9 @@ def run_grasp(args):
         from linkerbot_arm import A7, Pose
     except ImportError as exc:
         raise RuntimeError(f"无法加载工作区 A7 SDK：{exc}") from exc
-    arm = A7(side=args.side, interface_name=args.can,
+    from can_identity import resolve_arm
+    can = resolve_arm(args.can, args.side)
+    arm = A7(side=args.side, interface_name=can,
              tcp_offset=list(args.tcp), world_frame="urdf")
     enabled = False
     holding_object = False

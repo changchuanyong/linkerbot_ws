@@ -17,9 +17,11 @@ use_sdk("arm")
 from linkerbot_arm import A7
 from goto_pose import _settle
 
+from can_identity import resolve_arm
+
 arm = A7(
     side="left",
-    interface_name="can1",
+    interface_name=resolve_arm("can_left_arm", "left"),
     tcp_offset=[0.0, 0.0, 0.0],
     world_frame="urdf",
 )

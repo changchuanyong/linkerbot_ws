@@ -472,10 +472,12 @@ def _hold(arm, target, args) -> bool:
 
 
 def _run(args, A7, Pose) -> int:
+    from can_identity import resolve_arm
+
     try:
         arm = A7(
             side=args.side,
-            interface_name=args.can,
+            interface_name=resolve_arm(args.can, args.side),
             tcp_offset=list(args.tcp),
             world_frame="urdf",
         )

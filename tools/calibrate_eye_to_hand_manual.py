@@ -36,7 +36,7 @@ def parse_args(argv=None):
     p.add_argument("--no-rgb-denoise", action="store_true",
                    help="Use raw RGB for AprilTag detection and preview")
     p.add_argument("--no-launch-driver", action="store_true", help="Use an already-running /gemini camera node")
-    p.add_argument("--can", default="can1")
+    p.add_argument("--can", default="can_left_arm")
     p.add_argument("--side", choices=("left", "right"), default="left")
     p.add_argument("--tcp", nargs=3, type=float, default=(0.0, 0.0, 0.0), metavar=("DX", "DY", "DZ"),
                    help="Same tool/TCP offset used by A7 FK, meters")
@@ -85,12 +85,14 @@ def run(args):
     preview_shown = False
     try:
         camera = calibration.OrbbecCamera(args)
-        arm = A7(side=args.side, interface_name=args.can, tcp_offset=list(args.tcp), world_frame="urdf")
+        from can_identity import resolve_arm
+        can = resolve_arm(args.can, args.side)
+        arm = A7(side=args.side, interface_name=can, tcp_offset=list(args.tcp), world_frame="urdf")
         fb = arm.get_feedback()
         if not fb.is_fresh(args.max_feedback_age):
             raise RuntimeError("机器人反馈不新鲜；检查 CAN 和是否有其他进程占用")
         detect_fn = calibration.make_apriltag_detector(cv2)
-        print(f"[robot] read-only feedback connected: {args.side} / {args.can}", flush=True)
+        print(f"[robot] read-only feedback connected: {args.side} / {can}", flush=True)
         print("[safety] 只读采集：不会使能/失能、切换拖拽模式或发送运动指令。请先按机器人认可流程进入拖拽模式。", flush=True)
         print(f"[tag] 要求 ID={args.tag_id}, 黑框边长={args.tag_size*1000:.1f} mm。Tag 必须刚性固定在末端。", flush=True)
         if args.manual_capture:
