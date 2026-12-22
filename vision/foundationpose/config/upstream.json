@@ -31,6 +31,8 @@
   "orbbec_camera_ros": {
     "url": "https://github.com/orbbec/OrbbecSDK_ROS2.git",
     "version": "1.5.21",
-    "note": "Build third_party/OrbbecSDK_ROS2 here and source install/local_setup.bash."
+    "commit": "3812e0f5adbb5a3796242bdff0ef90d173f7ca2f",
+    "path": "../../third_party/OrbbecSDK_ROS2",
+    "note": "Fetch to workspace-root third_party/OrbbecSDK_ROS2 and build into this project's install/."
   }
 }

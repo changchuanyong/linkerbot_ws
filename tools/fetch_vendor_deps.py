@@ -43,6 +43,11 @@ ROS2_DEPENDENCY = (
     "https://github.com/linker-bot/linkerbot-arm-ros2-sdk.git",
     "9188144b6830dcbbedca6e4f3d191f381cf5bf9a",
 )
+ORBBEC_DEPENDENCY = (
+    "OrbbecSDK_ROS2",
+    "https://github.com/orbbec/OrbbecSDK_ROS2.git",
+    "3812e0f5adbb5a3796242bdff0ef90d173f7ca2f",
+)
 
 
 def fetch(vendor_dir: Path, name: str, url: str, revision: str) -> None:
@@ -95,6 +100,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--with-ros2", action="store_true", help="also fetch the optional ROS 2 driver")
     parser.add_argument(
+        "--with-orbbec",
+        action="store_true",
+        help="also fetch the pinned Orbbec ROS 2 camera driver",
+    )
+    parser.add_argument(
         "--sim-only",
         action="store_true",
         help="fetch only optional simulation sources, not robot hardware SDKs",
@@ -113,13 +123,15 @@ def main() -> int:
     args = parser.parse_args()
     if args.sim_only and not (args.with_sim_reference or args.with_conveyor):
         parser.error("--sim-only requires --with-sim-reference or --with-conveyor")
-    if args.sim_only and (args.with_hand or args.with_ros2):
-        parser.error("--sim-only cannot be combined with --with-hand or --with-ros2")
+    if args.sim_only and (args.with_hand or args.with_ros2 or args.with_orbbec):
+        parser.error("--sim-only cannot be combined with --with-hand, --with-ros2 or --with-orbbec")
     dependencies = () if args.sim_only else SDK_DEPENDENCIES
     if args.with_hand:
         dependencies += (HAND_DEPENDENCY,)
     if args.with_ros2:
         dependencies += (ROS2_DEPENDENCY,)
+    if args.with_orbbec:
+        dependencies += (ORBBEC_DEPENDENCY,)
     if args.with_sim_reference:
         dependencies += (SIM_REFERENCE_DEPENDENCY,)
     vendor_dir = WORKSPACE / "third_party"

@@ -25,7 +25,6 @@ linkerbot_ws/
 ├── guiji/                   管件碰撞网格及验证数据
 ├── grasp_rgbd/              RGB-D 样例与候选可视化
 ├── o6_success1_deploy_copy2/ 独立 O6 部署副本
-├── fdpose/                  保留的旧视觉子模块，当前主链不依赖
 ├── third_party/             固定版本的硬件 SDK、可选驱动和仿真参考（Git 忽略）
 ├── src/pipe_sorting/         fdpose 位姿桥接、仿真与实机抓取
 ├── config/local/            本机配置与驱动补丁（按需创建，Git 忽略）
@@ -51,13 +50,14 @@ ROS 2 通信测试需要 `rclpy` 和 `geometry_msgs`。三项[旧圆管抓取库
 
 ## 工作区内的依赖
 
-从根目录运行 `python3 tools/fetch_vendor_deps.py --with-hand`，获取[固定版本](tools/fetch_vendor_deps.py)的 A7、O6 和通信 SDK。工具在导入时核查 `third_party/` 下的源码，缺失时停止。视觉主链直接读取 `vision/foundationpose/`，不需要初始化旧的 `fdpose` 子模块。
+从根目录运行 `python3 tools/fetch_vendor_deps.py --with-hand`，获取[固定版本](tools/fetch_vendor_deps.py)的 A7、O6 和通信 SDK；Orbbec 驱动源码用 `--with-orbbec` 拉取到 `third_party/OrbbecSDK_ROS2`。工具在导入时核查 `third_party/` 下的源码，缺失时停止。视觉主链直接读取 `vision/foundationpose/`。
 
 | 资源 | 工作区默认路径 | 显式覆盖 |
 | --- | --- | --- |
 | A7/O6 脚本解释器 | `.venvs/linkerbot-arm-jazzy/bin/python` | `A7_PY` |
 | 视觉解释器 | `.venvs/fdpose-unified/bin/python` | `FDPOSE_PYTHON` |
 | Orbbec ROS 2 环境 | `vision/foundationpose/install/local_setup.bash` | `FDPOSE_ORBBEC_SETUP` |
+| Orbbec 驱动源码 | `third_party/OrbbecSDK_ROS2` | `fetch_vendor_deps.py --with-orbbec` |
 | FoundationPose、SAM2 和引擎 | `vision/foundationpose/third_party/`、`models/`、`var/engines/`（相对视觉工程） | 见[视觉部署](docs/spark-deployment.md#视觉验证) |
 
 虚拟环境、原厂 SDK、视觉上游源码、部分权重和驱动构建产物不随 Git 检出。使用 Git LFS 拉取受其管理的模型后，仍需按[部署说明](docs/spark-deployment.md)准备本机依赖。ROS 2、CUDA 和系统驱动仍由目标机提供。

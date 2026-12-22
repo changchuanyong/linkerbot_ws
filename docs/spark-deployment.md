@@ -19,7 +19,7 @@ bash tools/check_spark_runtime.sh --tests
 
 ```bash
 export PATH="$PWD/.venvs/git-lfs/usr/bin:$PATH"  # 可直接使用系统已有的 git-lfs
-python3 tools/fetch_vendor_deps.py --with-hand --with-sim-reference --with-conveyor
+python3 tools/fetch_vendor_deps.py --with-hand --with-orbbec --with-sim-reference --with-conveyor
 ```
 
 3. 已有同一台 ARM64 Spark 上验证过的 Python 3.12 环境时，可以一次性导入。参数依次指向 A7 venv、MuJoCo venv、带 PyTorch 和 TensorRT 的视觉 Conda 环境、含 `opt/ros/jazzy/` 和 `usr/` 的 Orbbec 二进制目录。需有 rsync、Python venv、Conda 和可用的本机 Conda 包缓存。可设置 `CONDA_EXE` 指定 Conda 可执行文件。导入不会启动硬件或覆盖已有环境。
@@ -100,7 +100,7 @@ source /opt/ros/jazzy/setup.bash
 
 ### 相机与 ROS 2 位姿
 
-将 OrbbecSDK_ROS2 v1.5.21 放入 `vision/foundationpose/third_party/OrbbecSDK_ROS2`。Jazzy 基础环境上缺少相机构建依赖时，由管理员安装以下包。
+运行 `python3 tools/fetch_vendor_deps.py --with-orbbec` 将 OrbbecSDK_ROS2 v1.5.21（commit `3812e0f5adbb5a3796242bdff0ef90d173f7ca2f`）拉取到 `third_party/OrbbecSDK_ROS2`；也可以手动把源码放到该目录。Jazzy 基础环境上缺少相机构建依赖时，由管理员安装以下包。
 
 ```bash
 sudo apt install libdw-dev libgflags-dev libgoogle-glog-dev nlohmann-json3-dev \
@@ -110,7 +110,7 @@ sudo apt install libdw-dev libgflags-dev libgoogle-glog-dev nlohmann-json3-dev \
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-(cd vision/foundationpose && colcon build --symlink-install --base-paths third_party/OrbbecSDK_ROS2 --packages-up-to orbbec_camera)
+(cd vision/foundationpose && colcon build --symlink-install --base-paths ../../third_party/OrbbecSDK_ROS2 --packages-up-to orbbec_camera)
 ```
 
 确认相机空闲后运行内部视觉入口。它会加载 `vision/foundationpose/install/local_setup.bash` 并自行启动相机。单独使用抓取程序时由抓取程序管理驱动，避免重复启动。多个终端使用相同的 ROS 域。
@@ -193,7 +193,7 @@ A7_CONSTRAINTS="$PWD/third_party/linkerbot-arm-python/constraints/ros-jazzy.txt"
 ## 2026-12-03 Spark 验收记录
 
 - A7 的固定 SDK 及 CAN 通信库版本与主仓库一致。右臂 URDF 离线 FK→IK→FK 的 TCP 位置误差为 0.021 mm。旧接口 `can0` 探测回包 0/7。右臂记录的 USB `3-1.3` 对应 `can2`，接口状态为 `DOWN`。七轴反馈、TCP 实读及 `--check-only` 待现场拉起接口后进行。
-- FoundationPose 离线 `mustard0` 产生 737 帧有限位姿。固定的 `fdpose` 提交 `b0aeee8` 与 Orbbec v1.5.21 在临时依赖目录中构建通过。Gemini 335L 读取到 30 组 1280×720 对齐 RGB-D，采集时间戳递增。
+- FoundationPose 离线 `mustard0` 产生 737 帧有限位姿。当时固定的旧 `fdpose` 提交 `b0aeee8`（旧 `fdpose` 子模块已从主分支移除）与 Orbbec v1.5.21 在临时依赖目录中构建通过。Gemini 335L 读取到 30 组 1280×720 对齐 RGB-D，采集时间戳递增。
 - 隔离 ROS 域上合成位姿的 `/fdpose/pose` 收发为 10/10。实机视觉节点出现 4 秒 RGB-D 配对超时，收到 0 条实时位姿。插座权重在取流诊断中也未检出目标。实时验收需要稳定取流和与资产匹配的实物。Spark 首轮现场日志位于 `/tmp/linkerbot-orbbec.i6bnXoKZ/live.JyPNZ8cr/`。
 
 ## 2026-12-04 Spark 抓取回归
