@@ -76,9 +76,9 @@ def build_parser(description):
     p.add_argument("--calibration", type=Path, default=planner.DEFAULT_CALIBRATION)
     p.add_argument("--library", type=Path, default=planner.DEFAULT_LIBRARY)
     p.add_argument("--object", type=Path, default=planner.DEFAULT_OBJECT)
-    p.add_argument("--can", default="can1")
+    p.add_argument("--can", default="can_left_arm")
     p.add_argument("--side", choices=("left", "right"), default="left")
-    p.add_argument("--hand-can", default="can2", help="O6 CAN 接口；已检测到左手 O6 在 can2")
+    p.add_argument("--hand-can", default="can_left_hand", help="O6 稳定接口名；左手为 can_left_hand")
     p.add_argument(
         "--hand-close-percent",
         nargs=6,

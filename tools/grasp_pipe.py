@@ -352,6 +352,16 @@ def run_grasp(args):
     object_data = json.loads(args.object.read_text(encoding="utf-8"))
     if library.get("hand_side") != args.side:
         raise RuntimeError(f"抓取库 hand_side={library.get('hand_side')} 与 --side={args.side} 不匹配")
+    if calibration.get("robot_side") != args.side:
+        raise RuntimeError(f"标定 robot_side={calibration.get('robot_side')} 与 --side={args.side} 不匹配")
+    calibration_tcp = calibration.get("tcp_offset_m")
+    try:
+        tcp_matches = len(calibration_tcp) == 3 and all(
+            abs(float(a) - float(b)) <= 1e-9 for a, b in zip(calibration_tcp, args.tcp))
+    except (TypeError, ValueError):
+        tcp_matches = False
+    if not tcp_matches:
+        raise RuntimeError(f"标定 tcp_offset_m={calibration_tcp} 与 --tcp={args.tcp} 不匹配")
     if library.get("object_id") != object_data.get("object_id"):
         raise RuntimeError("抓取库与物体几何 ID 不匹配")
     if library.get("frames", {}).get("palm_frame") != "lh_hand_base_link (wrist_mount origin)":

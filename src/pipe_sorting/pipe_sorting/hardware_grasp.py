@@ -44,6 +44,11 @@ class HardwareBackend:
             raise ValueError("invalid hardware configuration or execute flag")
         self.execute = execute
         self.target = _vector(target, 6, "target")
+        arm_side = config.get("arm_side")
+        hand_side = config.get("hand_side")
+        if arm_side not in ("left", "right") or hand_side != arm_side:
+            raise ValueError("hardware config requires matching arm_side and hand_side in {'left', 'right'}")
+        self.arm_side = self.hand_side = arm_side
         for key in ("arm_can", "hand_can", "hand_serial"):
             value = config.get(key)
             if not isinstance(value, str) or not value.strip():
@@ -120,10 +125,10 @@ class HardwareBackend:
         self._stack.callback(self.hand.close)
         self.hand.open()
         info = self.hand.get_device_info(timeout=0.5)
-        if (info.model != "O6" or info.side.value != "right" or
+        if (info.model != "O6" or info.side.value != self.hand_side or
                 info.serial_number != self.hand_serial):
             raise RuntimeError("wrong O6 model, side, or serial number")
-        self.arm = A7(side="right", interface_name=self.arm_can, tcp_offset=list(self.tcp),
+        self.arm = A7(side=self.arm_side, interface_name=self.arm_can, tcp_offset=list(self.tcp),
                       world_frame="urdf")
         self._stack.callback(self.arm.close)
         self._pose_factory = Pose.from_list

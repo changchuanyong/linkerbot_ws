@@ -11,6 +11,7 @@ from pipe_sorting.hardware_grasp import HardwareBackend
 OPEN = (90, 40, 90, 90, 90, 90)
 CLOSED = (25, 40, 25, 25, 25, 25)
 CONFIG = {
+    "arm_side": "right", "hand_side": "right",
     "arm_can": "fake-arm", "hand_can": "fake-hand", "hand_serial": "fake",
     "tcp_offset_m": [0, 0, 0], "workspace_min_m": [-1, -1, 0],
     "workspace_max_m": [1, 1, 1], "pregrasp_offset_m": [0, 0, .02],
@@ -161,6 +162,12 @@ class HardwareGraspTests(unittest.TestCase):
         self.assertFalse(self.hand.cmds or self.hand.current_limits or self.arm.moves)
         self.arm.set_velocities.assert_not_called()
         self.arm.emergency_stop.assert_not_called()
+
+    def test_side_must_be_explicit_and_match(self):
+        with self.assertRaisesRegex(ValueError, "arm_side"):
+            HardwareBackend({k: v for k, v in CONFIG.items() if k != "arm_side"}, TARGET, execute=False)
+        with self.assertRaisesRegex(ValueError, "arm_side"):
+            HardwareBackend(dict(CONFIG, hand_side="left"), TARGET, execute=False)
 
     def test_empty_closure_times_out_before_lift(self):
         self.hand.graspable = False

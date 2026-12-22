@@ -39,9 +39,9 @@ exec "$PYTHON" -u "$WORKSPACE/tools/grasp_pipe.py" \
     --perception rgbd-fast \
     --camera-name gemini \
     --camera-frame gemini_color_optical_frame \
-    --can can1 \
+    --can can_left_arm \
     --side left \
-    --hand-can can2 \
+    --hand-can can_left_hand \
     --conveyor-axis y \
     --conveyor-direction 1 \
     --motion-observation-interval 0.15 \
