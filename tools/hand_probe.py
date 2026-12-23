@@ -18,6 +18,8 @@
 
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import sys
 import time
@@ -168,4 +170,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with runlog.session('hand_probe'):
+        raise SystemExit(main())

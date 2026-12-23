@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import os
 from pathlib import Path
@@ -84,4 +86,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with runlog.session('inspect_mujoco_model'):
+        raise SystemExit(main())

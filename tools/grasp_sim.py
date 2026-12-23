@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import json
 import os
@@ -55,4 +57,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with runlog.session('grasp_sim'):
+        raise SystemExit(main())

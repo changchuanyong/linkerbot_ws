@@ -3,6 +3,8 @@
 import argparse
 from pathlib import Path
 
+import runlog
+
 CAPTURES = Path(__file__).resolve().parents[1] / "camera_captures"
 
 
@@ -61,4 +63,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with runlog.session("run_grasp_execute", route="dynamic"):
+        raise SystemExit(main())

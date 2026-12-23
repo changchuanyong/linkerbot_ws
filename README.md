@@ -33,6 +33,8 @@ linkerbot_ws/
 └── docs/                    CAN 映射与 Spark 部署说明
 ```
 
+两条抓取线路默认把运行记录和抓取轨迹写到 `var/log/`，总占用上限 10 GiB；记录内容、查看方式和边界见 [运行日志与抓取轨迹](docs/logging.md)。
+
 ## 离线开发与测试
 
 已部署的 Spark 工作区可直接运行 `bash tools/check_spark_runtime.sh --tests` 检查本机环境、离线视觉推理和仿真。新检出与环境导入见 [Spark 部署](docs/spark-deployment.md#同机新检出)，单轮传送带仿真见 [U009 复现命令](conveyor_grasp_bundle/README.md#spark-固定位置复现)。

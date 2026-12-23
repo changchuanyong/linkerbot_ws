@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """在终端以 30 Hz 刷新 A7 机械臂的 TCP 位姿。"""
 
+import runlog
 import argparse
 import math
 import sys
@@ -84,4 +85,5 @@ def watch(arm, side: str, can: str) -> None:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with runlog.session('watch_tcp'):
+        raise SystemExit(main())

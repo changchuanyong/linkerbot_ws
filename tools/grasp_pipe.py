@@ -25,6 +25,7 @@ import grasp_cli
 import ik_parallel
 import plan_pipe_grasp as planner
 import replay_drag_state as replay
+import runlog
 
 # Keep existing grasp_pipe imports working for tests and field scripts.
 from grasp_ik import (
@@ -88,10 +89,14 @@ def connect_o6(side, channel):
     return hand
 
 
-def close_o6(hand, target_percent, speed, timeout):
+def close_o6(hand, target_percent, speed, timeout, attempt=None):
     """Send a close target; return whether target reached or motion settled short."""
     before = list(hand.get_angles(timeout=1.0).percent)
     print(f"[hand] close from {np.round(before, 1).tolist()} to {target_percent}%; speed raw={speed}", flush=True)
+    if attempt is not None:
+        attempt.hand_feedback(before, label="before_close")
+        attempt.stage("hand.close", side="left")
+        attempt.hand_command(target_percent, label="close")
     speed_ack = hand.set_speeds([speed] * 6).wait(timeout=1.0)
     print(f"[hand] speed acknowledged: {speed_ack}", flush=True)
     angle_ack = hand.set_percent_angles(target_percent).wait(timeout=1.0)
@@ -105,6 +110,8 @@ def close_o6(hand, target_percent, speed, timeout):
         time.sleep(0.5)
         sample = hand.get_angles(timeout=1.0)
         current = list(sample.percent)
+        if attempt is not None:
+            attempt.hand_feedback(current, label="closing")
         if all(abs(float(actual) - target) <= 3.0
                for actual, target in zip(current, target_percent)):
             print(f"[hand] target reached: {np.round(current, 1).tolist()}%", flush=True)
@@ -132,11 +139,13 @@ def close_o6(hand, target_percent, speed, timeout):
     )
 
 
-def ask(prompt: str) -> None:
+def ask(prompt: str, *, decision=None) -> None:
     try:
         input(prompt + " [Enter 继续 / Ctrl-C 中止] ")
     except EOFError as exc:
         raise RuntimeError("需要交互式终端确认；未收到确认，停止") from exc
+    if decision:
+        runlog.event("operator.confirm", decision=decision, accepted=True)
 
 
 def wait_until_settled(arm, timeout: float) -> None:
@@ -307,6 +316,14 @@ def run(args):
 
 
 def run_grasp(args):
+    runlog.event(
+        "config",
+        side=args.side,
+        perception=args.perception,
+        execute=bool(args.execute),
+        dynamic_scene=bool(args.dynamic_scene),
+        hand_close_percent=list(args.hand_close_percent),
+    )
     if len(args.hand_close_percent) != 6 or any(not math.isfinite(v) or not 0 <= v <= 100 for v in args.hand_close_percent):
         raise ValueError("--hand-close-percent 必须是 6 个 0..100 之间的有限值")
     if not 1 <= args.hand_speed <= 255 or args.hand_timeout <= 0:
@@ -384,6 +401,8 @@ def run_grasp(args):
     hand = None
     abort_state = {"requested": False, "signal": None}
     previous_handlers = {}
+    attempt = runlog.begin_grasp("dynamic")
+    attempt_outcome = "error"
 
     def request_abort(signum, _frame):
         abort_state["requested"] = True
@@ -415,10 +434,13 @@ def run_grasp(args):
 
         def stage_to_recorded_state():
             """Replay the CSV suffix from nearest sample to final state."""
+            attempt.stage("stage_to_recorded_state", side=args.side)
+            attempt.arm_feedback(live_start, label="staging_start", side=args.side)
             arm.set_velocities([args.velocity] * goto.NUM_JOINTS)
             arm.set_accelerations([args.acceleration] * goto.NUM_JOINTS)
             for idx, q_waypoint in enumerate(stage_waypoints, start=1):
                 try:
+                    attempt.arm_command(q_waypoint.tolist(), label=f"stage_{idx}", side=args.side)
                     arm.move_j(q_waypoint.tolist())
                 except Exception:
                     if not holding_object:
@@ -429,6 +451,7 @@ def run_grasp(args):
                     raise
                 wait_until_settled(arm, args.settle_timeout)
                 measured = list(arm.get_angles())
+                attempt.arm_feedback(measured, label=f"stage_{idx}", side=args.side)
                 err = max(abs(float(a)-float(b)) for a,b in zip(measured, q_waypoint))
                 print(f"[state] segment {idx}/{len(stage_waypoints)} joint error={err:.4f} rad", flush=True)
                 if err > args.joint_tolerance:
@@ -444,7 +467,7 @@ def run_grasp(args):
         # recorded endpoint.  The target is allowed to enter the camera view
         # only after the arm is ready to reach it.
         if args.execute:
-            ask("确认左臂到记录最终状态的路径无障碍、工作区无人、急停可触达。先移动到记录姿态；到位后开始等待管道")
+            ask("确认左臂到记录最终状态的路径无障碍、工作区无人、急停可触达。先移动到记录姿态；到位后开始等待管道", decision="stage_to_recorded_state")
             arm.enable(); enabled = True
             current = stage_to_recorded_state()
             print("[state] 已到达 CSV 最终 state；现在启动目标检测和运动预测。", flush=True)
@@ -770,6 +793,25 @@ def run_grasp(args):
             "pregrasp_to_grasp": split_joint_path(q_pre, q_grasp, args.max_joint_delta),
             "grasp_to_lift": split_joint_path(q_grasp, q_lift, args.max_joint_delta),
         }
+        attempt.set_plan({
+            "candidate": c["candidate_id"],
+            "side": args.side,
+            "object_pose": np.asarray(T_grasp).tolist(),
+            "targets": {
+                "pregrasp": [pre_target.x, pre_target.y, pre_target.z,
+                             pre_target.rx, pre_target.ry, pre_target.rz],
+                "grasp": [grasp_target.x, grasp_target.y, grasp_target.z,
+                          grasp_target.rx, grasp_target.ry, grasp_target.rz],
+                "lift": [lift_target.x, lift_target.y, lift_target.z,
+                         lift_target.rx, lift_target.ry, lift_target.rz],
+            },
+            "routes": {
+                name: [np.asarray(point, dtype=float).tolist() for point in path]
+                for name, path in stage_paths.items()
+            },
+            "hand_close_percent": list(args.hand_close_percent),
+            "execute": bool(args.execute),
+        })
         segment_summary = {
             name: {"segments": len(path),
                    "step_limit_rad": args.max_joint_delta,
@@ -781,6 +823,7 @@ def run_grasp(args):
         print(f"[hand] 到达 grasp 后自动闭合 O6，target={args.hand_close_percent}%, speed raw={args.hand_speed}", flush=True)
         if not args.execute:
             print("[dry-run] 未使能、未运动、未控制手。",flush=True)
+            attempt_outcome = "dry_run"
             return 0
         print("[confirm] 已在 RGB palm pose 预览中按 Enter；开始前往预抓取位。", flush=True)
 
@@ -798,6 +841,10 @@ def run_grasp(args):
             best = (float("inf"), float("inf"))
             while True:
                 actual = arm.get_pose()
+                attempt.arm_feedback(
+                    [actual.x, actual.y, actual.z, actual.rx, actual.ry, actual.rz],
+                    label=label, side=args.side, pose=True,
+                )
                 pe, re = goto._pose_errors(target, actual)
                 best = min(best, (pe, re), key=lambda pair: pair[0] + 0.02 * pair[1])
                 print_now = (last_report == 0.0
@@ -826,8 +873,10 @@ def run_grasp(args):
 
         def move_segmented(label, waypoints, final_target=None):
             print(f"[move] {label}: {len(waypoints)} 个关节分段", flush=True)
+            attempt.stage(label, side=args.side)
             for idx, q_waypoint in enumerate(waypoints, start=1):
                 try:
+                    attempt.arm_command(q_waypoint, label=f"{label}:{idx}", side=args.side)
                     arm.move_j(q_waypoint)
                 except Exception:
                     try: arm.emergency_stop()
@@ -835,6 +884,7 @@ def run_grasp(args):
                     raise
                 wait_until_settled(arm, args.settle_timeout)
                 measured = list(arm.get_angles())
+                attempt.arm_feedback(measured, label=f"{label}:{idx}", side=args.side)
                 err = max(abs(float(a)-float(b)) for a,b in zip(measured, q_waypoint))
                 print(f"[move] {label} segment {idx}/{len(waypoints)} joint feedback max error: {err:.4f} rad", flush=True)
                 if err > args.joint_tolerance:
@@ -846,12 +896,23 @@ def run_grasp(args):
             """Move continuously in Cartesian space for approach/lift stages."""
             start_angles = list(arm.get_angles())
             start_pose = arm.get_pose()
+            attempt.stage(label, side=args.side)
+            attempt.arm_feedback(start_angles, label=f"{label}:start", side=args.side)
+            attempt.arm_feedback(
+                [start_pose.x, start_pose.y, start_pose.z,
+                 start_pose.rx, start_pose.ry, start_pose.rz],
+                label=f"{label}:start", side=args.side, pose=True,
+            )
             print(f"[move] {label}: Cartesian MoveL；"
                   f"v={args.approach_linear_velocity:.3f} m/s；"
                   f"a={args.approach_acceleration:.3f} m/s²；"
                   f"ω={args.approach_angular_velocity:.3f} rad/s",
                   flush=True)
             try:
+                attempt.arm_command(
+                    [target.x, target.y, target.z, target.rx, target.ry, target.rz],
+                    label=label, side=args.side, pose=True,
+                )
                 arm.move_l(
                     target,
                     max_velocity=args.approach_linear_velocity,
@@ -908,11 +969,14 @@ def run_grasp(args):
         # From this point on the hand may have contacted the pipe. Keep the arm
         # enabled even if closure feedback or the operator check fails.
         holding_object = True
-        reached_target = close_o6(hand, args.hand_close_percent, args.hand_speed, args.hand_timeout)
+        reached_target = close_o6(
+            hand, args.hand_close_percent, args.hand_speed, args.hand_timeout,
+            attempt=attempt,
+        )
         if reached_target:
-            ask("闭合目标已到位。请确认管道确实被夹住、手指与传送带无干涉后，再确认抬升")
+            ask("闭合目标已到位。请确认管道确实被夹住、手指与传送带无干涉后，再确认抬升", decision="lift_after_close")
         else:
-            ask("手指反馈在目标前停止；这不证明触发了保护或已抓稳。请检查物体夹持/间隙，确认可以安全抬升后再继续；否则 Ctrl-C")
+            ask("手指反馈在目标前停止；这不证明触发了保护或已抓稳。请检查物体夹持/间隙，确认可以安全抬升后再继续；否则 Ctrl-C", decision="lift_after_short_close")
         move_linear("grasp→vertical lift", lift_target)
         print("[done] 已抬升到目标高度并停在该位姿；机械臂保持使能以支撑负载。脚本不会自动继续或失能，请现场监护。",flush=True)
         while True:
@@ -921,22 +985,30 @@ def run_grasp(args):
             except EOFError as exc:
                 raise RuntimeError("保持负载时需要保持交互终端运行；未收到 release，机器人仍保持使能") from exc
             if command == "release":
-                ask("再次确认负载已由外部可靠支撑/取下；确认后将使能关闭")
+                ask("再次确认负载已由外部可靠支撑/取下；确认后将使能关闭", decision="release_load")
                 holding_object = False
+                attempt_outcome = "ok"
                 return 0
             print("[hold] 未收到 release；继续保持当前位姿，不执行后续动作。", flush=True)
     except KeyboardInterrupt:
+        attempt_outcome = "interrupted"
         if enabled and not locals().get("holding_object", False):
-            try: arm.emergency_stop()
+            try:
+                arm.emergency_stop()
+                runlog.event("safety.stop", level="warning", holding=False, result="sent")
             except Exception: pass
         elif enabled:
+            runlog.event("safety.stop", level="warning", holding=True, result="not_sent")
             print("[SAFETY] 可能仍夹持/承载物体；未自动急停或失能，请立即现场接管。", flush=True)
         raise
     except Exception:
         if enabled and not locals().get("holding_object", False):
-            try: arm.emergency_stop()
+            try:
+                arm.emergency_stop()
+                runlog.event("safety.stop", level="warning", holding=False, result="sent")
             except Exception: pass
         elif enabled:
+            runlog.event("safety.stop", level="warning", holding=True, result="not_sent")
             print("[SAFETY] 可能仍夹持/承载物体；未自动急停或失能，请立即现场接管。", flush=True)
         raise
     finally:
@@ -959,6 +1031,11 @@ def run_grasp(args):
                 except Exception: pass
         else:
             print("[SAFETY] 当前可能仍持有负载：未自动失能/关闭控制通道；请现场接管。", flush=True)
+        attempt.finish(
+            attempt_outcome,
+            holding_object=locals().get("holding_object", False),
+            enabled=enabled,
+        )
         for signum, handler in previous_handlers.items():
             try:
                 signal.signal(signum, handler)
@@ -971,11 +1048,12 @@ def parse_args(argv=None):
 
 
 if __name__ == "__main__":
-    try:
-        if not any(option in sys.argv[1:] for option in ("-h", "--help")):
-            grasp_camera.prepare_environment()
-        raise SystemExit(run(parse_args()))
-    except KeyboardInterrupt: raise SystemExit("中断：已尝试软件急停")
-    except Exception as exc:
-        print(f"[grasp] ERROR: {exc}",file=sys.stderr,flush=True)
-        raise SystemExit(1)
+    with runlog.session("grasp_pipe", route="dynamic"):
+        try:
+            if not any(option in sys.argv[1:] for option in ("-h", "--help")):
+                grasp_camera.prepare_environment()
+            raise SystemExit(run(parse_args()))
+        except KeyboardInterrupt: raise SystemExit("中断：已尝试软件急停")
+        except Exception as exc:
+            print(f"[grasp] ERROR: {exc}",file=sys.stderr,flush=True)
+            raise SystemExit(1)

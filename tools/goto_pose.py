@@ -43,6 +43,8 @@
 
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import math
 import random
@@ -404,4 +406,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    with runlog.session('goto_pose'):
+        sys.exit(main())

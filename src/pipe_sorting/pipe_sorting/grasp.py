@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import sys
 
+from linkerbot_log import event, session
+
 from .grasp_cycle import CycleFailed, run_cycle
 
 
@@ -37,6 +39,11 @@ def run_hardware(path, execute):
 
 
 def main(argv=None):
+    with session("pipe_sorting.grasp", route="fixed"):
+        return _main(argv)
+
+
+def _main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="backend", required=True)
     sim = commands.add_parser("sim", help="Execute the MuJoCo grasp and measure the pipe lift")
@@ -45,6 +52,7 @@ def main(argv=None):
     hardware.add_argument("--config", required=True, help="Calibrated stationary-fixture JSON profile")
     hardware.add_argument("--execute", action="store_true", help="Command one physical lift and place back")
     args = parser.parse_args(argv)
+    event("config", backend=args.backend, execute=bool(getattr(args, "execute", False)))
     try:
         if args.backend == "sim":
             from .mujoco_grasp import SimBackend

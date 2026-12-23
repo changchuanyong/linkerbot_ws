@@ -2,6 +2,8 @@
 """Plot the first diverse grasp shortlist in the object frame."""
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import json
 import sys
@@ -142,4 +144,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with runlog.session('plot_object_centric_candidates'):
+        raise SystemExit(main())

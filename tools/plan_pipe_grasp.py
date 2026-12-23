@@ -2,6 +2,8 @@
 """Estimate the U009 object pose from Orbbec RGB-D and rank palm-grasp IK."""
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import json
 import math
@@ -1064,12 +1066,13 @@ def run_plan(args):
 
 
 if __name__ == "__main__":
-    try:
-        if not any(option in sys.argv[1:] for option in ("-h", "--help")):
-            grasp_camera.prepare_environment()
-        raise SystemExit(main())
-    except KeyboardInterrupt:
-        raise SystemExit("Interrupted")
-    except Exception as exc:
-        print(f"[plan] ERROR: {exc}", file=sys.stderr, flush=True)
-        raise SystemExit(1)
+    with runlog.session('plan_pipe_grasp'):
+        try:
+            if not any(option in sys.argv[1:] for option in ("-h", "--help")):
+                grasp_camera.prepare_environment()
+            raise SystemExit(main())
+        except KeyboardInterrupt:
+            raise SystemExit("Interrupted")
+        except Exception as exc:
+            print(f"[plan] ERROR: {exc}", file=sys.stderr, flush=True)
+            raise SystemExit(1)

@@ -9,6 +9,8 @@ It solves and saves after the requested count.
 """
 from __future__ import annotations
 
+import runlog
+
 import argparse
 from datetime import datetime
 import math
@@ -270,11 +272,12 @@ def run(args):
 
 
 if __name__ == "__main__":
-    try:
-        raise SystemExit(run(parse_args()))
-    except KeyboardInterrupt:
-        print("\n[manual-calibration] 用户退出。", file=sys.stderr)
-        raise SystemExit(130)
-    except Exception as exc:
-        print(f"[manual-calibration] ERROR: {exc}", file=sys.stderr, flush=True)
-        raise SystemExit(1)
+    with runlog.session('calibrate_eye_to_hand_manual'):
+        try:
+            raise SystemExit(run(parse_args()))
+        except KeyboardInterrupt:
+            print("\n[manual-calibration] 用户退出。", file=sys.stderr)
+            raise SystemExit(130)
+        except Exception as exc:
+            print(f"[manual-calibration] ERROR: {exc}", file=sys.stderr, flush=True)
+            raise SystemExit(1)

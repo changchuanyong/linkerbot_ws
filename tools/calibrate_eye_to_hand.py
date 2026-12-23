@@ -16,6 +16,8 @@ Important:
 
 from __future__ import annotations
 
+import runlog
+
 import argparse
 from itertools import combinations
 import json
@@ -1516,4 +1518,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with runlog.session('calibrate_eye_to_hand'):
+        raise SystemExit(main())

@@ -1,5 +1,6 @@
 """Ordered pregrasp IK on reusable, hardware-free A7 kinematics workers."""
 
+import runlog
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -280,7 +281,8 @@ def main():
 
 
 if __name__ == "__main__":
-    # Keep the active session in the same module imported by grasp_ik.
-    import ik_parallel
+    with runlog.session('ik_parallel'):
+        # Keep the active session in the same module imported by grasp_ik.
+        import ik_parallel
 
-    raise SystemExit(ik_parallel.main())
+        raise SystemExit(ik_parallel.main())

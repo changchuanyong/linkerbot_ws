@@ -3,7 +3,12 @@
 import unittest
 from importlib.util import find_spec
 from types import SimpleNamespace as Record
+import tempfile
+from pathlib import Path
 from unittest.mock import Mock, patch
+
+from linkerbot_log import session
+from linkerbot_log.reader import read_tlog
 
 from pipe_sorting.hardware_grasp import HardwareBackend
 
@@ -224,3 +229,26 @@ class HardwareGraspTests(unittest.TestCase):
         backend.abort()
         self.assertEqual(len(self.arm.moves), move_count)
         self.assertEqual(self.hand.cmds[-1], CLOSED)
+
+    def test_trace_records_every_command_and_keeps_feedback_separate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with session("fixed-test", route="fixed", root=Path(directory)):
+                backend = self.start()
+                backend.open_hand()
+                backend.approach()
+                backend.descend()
+                backend.close_hand()
+                backend.lift()
+                backend.verify_lift()
+                backend.lower_to_fixture()
+                backend.finish()
+            trace = next(Path(directory).rglob("execution.tlog"))
+            records = list(read_tlog(trace))
+            commands = [r for r in records if r["kind"] == "arm_joints_command"]
+            feedback = [r for r in records if r["kind"] == "arm_joints_feedback"]
+            hand_commands = [r for r in records if r["kind"] == "hand_command"]
+            self.assertEqual(len(commands), len(self.arm.moves))
+            self.assertGreater(len(feedback), 0)
+            self.assertGreaterEqual(len(hand_commands), 2)
+            result = next(Path(directory).rglob("result.json"))
+            self.assertIn('"outcome":"ok"', result.read_text(encoding="utf-8"))

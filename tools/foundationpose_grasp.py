@@ -1,6 +1,8 @@
 """U009 FoundationPose registration and grasp-library coordinate conversion."""
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import hashlib
 import json
@@ -297,17 +299,18 @@ def register_snapshot(input_path, output_path, belt_roi_px=None, *,
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--belt-roi", nargs=4, type=int)
-    parser.add_argument("--yolo-confidence", type=float, default=0.45)
-    parser.add_argument("--edge-margin", type=int, default=64)
-    parser.add_argument("--classifier-threshold", type=float, default=0.0)
-    options = parser.parse_args()
-    register_snapshot(
-        options.input, options.output, options.belt_roi,
-        yolo_confidence=options.yolo_confidence,
-        edge_margin=options.edge_margin,
-        classifier_threshold=options.classifier_threshold,
-    )
+    with runlog.session('foundationpose_grasp'):
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--input", type=Path, required=True)
+        parser.add_argument("--output", type=Path, required=True)
+        parser.add_argument("--belt-roi", nargs=4, type=int)
+        parser.add_argument("--yolo-confidence", type=float, default=0.45)
+        parser.add_argument("--edge-margin", type=int, default=64)
+        parser.add_argument("--classifier-threshold", type=float, default=0.0)
+        options = parser.parse_args()
+        register_snapshot(
+            options.input, options.output, options.belt_roi,
+            yolo_confidence=options.yolo_confidence,
+            edge_margin=options.edge_margin,
+            classifier_threshold=options.classifier_threshold,
+        )

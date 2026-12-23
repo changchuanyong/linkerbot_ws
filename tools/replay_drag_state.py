@@ -6,6 +6,8 @@ sequence of the recorded joint states; it does not reproduce the original timing
 """
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import csv
 import math
@@ -227,10 +229,11 @@ def parse_args(argv=None):
 
 
 if __name__ == "__main__":
-    try:
-        raise SystemExit(run(parse_args()))
-    except KeyboardInterrupt:
-        raise SystemExit("中断：已尝试软件急停；请现场确认机械臂状态")
-    except Exception as exc:
-        print(f"[replay] ERROR: {exc}", file=sys.stderr, flush=True)
-        raise SystemExit(1)
+    with runlog.session('replay_drag_state'):
+        try:
+            raise SystemExit(run(parse_args()))
+        except KeyboardInterrupt:
+            raise SystemExit("中断：已尝试软件急停；请现场确认机械臂状态")
+        except Exception as exc:
+            print(f"[replay] ERROR: {exc}", file=sys.stderr, flush=True)
+            raise SystemExit(1)

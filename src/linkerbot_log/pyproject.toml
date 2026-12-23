@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "linkerbot-log"
+version = "0.1.0"
+description = "Run logs and grasp traces shared by the A7/O6 grasp routes"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+packages = ["linkerbot_log"]
+package-dir = {linkerbot_log = "."}

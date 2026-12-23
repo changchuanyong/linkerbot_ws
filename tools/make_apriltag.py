@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generate a printable AprilTag 36h11 PNG for eye-to-hand calibration."""
 
+import runlog
 import argparse
 from pathlib import Path
 
@@ -31,4 +32,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with runlog.session('make_apriltag'):
+        main()

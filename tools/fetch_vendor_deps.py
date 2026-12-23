@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check out the third-party dependencies pinned by this workspace."""
 
+import runlog
 import argparse
 import os
 from pathlib import Path
@@ -151,4 +152,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with runlog.session('fetch_vendor_deps'):
+        raise SystemExit(main())

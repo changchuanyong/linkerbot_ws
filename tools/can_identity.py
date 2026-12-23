@@ -15,6 +15,8 @@ Run directly to print the current mapping:
 
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import json
 import os
@@ -270,4 +272,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with runlog.session('can_identity'):
+        raise SystemExit(main())

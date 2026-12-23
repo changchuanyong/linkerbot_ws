@@ -7,6 +7,8 @@ hardware procedure before starting this logger.
 """
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import csv
 from datetime import datetime, timezone
@@ -144,11 +146,12 @@ def parse_args(argv=None):
 
 
 if __name__ == "__main__":
-    try:
-        raise SystemExit(run(parse_args()))
-    except KeyboardInterrupt:
-        print("\n[record] 用户中断；已写入的 CSV 数据保留。", file=sys.stderr, flush=True)
-        raise SystemExit(130)
-    except Exception as exc:
-        print(f"[record] ERROR: {exc}", file=sys.stderr, flush=True)
-        raise SystemExit(1)
+    with runlog.session('record_drag_state'):
+        try:
+            raise SystemExit(run(parse_args()))
+        except KeyboardInterrupt:
+            print("\n[record] 用户中断；已写入的 CSV 数据保留。", file=sys.stderr, flush=True)
+            raise SystemExit(130)
+        except Exception as exc:
+            print(f"[record] ERROR: {exc}", file=sys.stderr, flush=True)
+            raise SystemExit(1)

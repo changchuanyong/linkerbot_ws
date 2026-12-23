@@ -7,6 +7,8 @@ driver. It does not start or control the robot arm.
 
 from __future__ import annotations
 
+import runlog
+
 import argparse
 from collections import deque
 import json
@@ -480,4 +482,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with runlog.session('camera_view'):
+        raise SystemExit(main())

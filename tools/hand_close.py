@@ -9,6 +9,8 @@ O6 percent targets must be calibrated for the actual hand/object before executio
 """
 from __future__ import annotations
 
+import runlog
+
 import argparse
 import sys
 import time
@@ -115,11 +117,12 @@ def run(args):
 
 
 if __name__ == "__main__":
-    try:
-        raise SystemExit(run(parse_args()))
-    except KeyboardInterrupt:
-        print("\n[hand] 操作者中断。检查手指/物体状态；脚本不会发送额外运动命令。", file=sys.stderr)
-        raise SystemExit(130)
-    except Exception as exc:
-        print(f"[hand_close] ERROR: {exc}", file=sys.stderr, flush=True)
-        raise SystemExit(1)
+    with runlog.session('hand_close'):
+        try:
+            raise SystemExit(run(parse_args()))
+        except KeyboardInterrupt:
+            print("\n[hand] 操作者中断。检查手指/物体状态；脚本不会发送额外运动命令。", file=sys.stderr)
+            raise SystemExit(130)
+        except Exception as exc:
+            print(f"[hand_close] ERROR: {exc}", file=sys.stderr, flush=True)
+            raise SystemExit(1)

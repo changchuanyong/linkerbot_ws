@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass
 
+from linkerbot_log import begin_grasp, event
+
 from .ik_check import _rotation_error
 
 
@@ -88,6 +90,8 @@ class HardwareBackend:
         self.timeout = _positive(config.get("stage_timeout_s", 15.0), 300, "stage_timeout_s")
         self._stack = ExitStack()
         self.arm = self.hand = None
+        self.attempt = None
+        self._attempt_outcome = "incomplete"
         self.routes = {}
         self._stage = "new"
         self._arm_commanded = self._hand_commanded = self._loaded = False
@@ -134,16 +138,25 @@ class HardwareBackend:
         self._pose_factory = Pose.from_list
 
     def __exit__(self, exc_type, exc_value, tb):
+        if exc_type is not None and self._attempt_outcome == "incomplete":
+            self._attempt_outcome = "error"
         try:
             if self._stage != "finished" and (self._arm_commanded or self._hand_commanded):
                 self.abort()
         finally:
             self._stack.close()
+            if self.attempt is not None:
+                self.attempt.finish(self._attempt_outcome)
 
     def _feedback(self):
         feedback = self.arm.get_feedback()
         if len(feedback.joints) != 7 or not feedback.is_fresh(0.25):
             raise RuntimeError("stale or incomplete A7 feedback")
+        if self.attempt is not None:
+            self.attempt.arm_feedback(
+                [joint.angle for joint in feedback.joints],
+                label=self._stage, side=self.arm_side,
+            )
         return feedback
 
     def _waypoint(self, joints):
@@ -166,7 +179,13 @@ class HardwareBackend:
     def _hand_state(self):
         if any(self._sample(self.hand.get_faults, "raw")):
             raise RuntimeError("O6 reports a motor fault")
-        return self._sample(self.hand.get_angles, "percent"), self._sample(self.hand.get_currents, "raw")
+        angles = self._sample(self.hand.get_angles, "percent")
+        currents = self._sample(self.hand.get_currents, "raw")
+        if self.attempt is not None:
+            self.attempt.hand_feedback(angles, label=self._stage, side=self.hand_side)
+            self.attempt.hand_feedback(currents, label=f"{self._stage}:current",
+                                      side=self.hand_side)
+        return angles, currents
 
     def _plan(self, start, target):
         # Small Cartesian samples and continuity checks bound point-to-point moves
@@ -210,8 +229,27 @@ class HardwareBackend:
             route = self._plan(previous, target)
             self.routes[name] = route
             previous = route[-1]
+        self.attempt = begin_grasp("fixed", plan={
+            "side": self.arm_side,
+            "target": self.target,
+            "pregrasp": self.pregrasp,
+            "lifted": self.lifted,
+            "routes": {
+                name: [{"joints": list(point.joints), "pose": list(point.pose)}
+                       for point in route]
+                for name, route in self.routes.items()
+            },
+            "execute": self.execute,
+        })
         self._stage = "prepared"
+        if not self.execute:
+            self._attempt_outcome = "preflight"
+            self.attempt.finish("preflight")
         return {"planned_waypoints": {k: len(v) for k, v in self.routes.items()}}
+
+    def _stage_event(self, name):
+        if self.attempt is not None:
+            self.attempt.stage(name, side=self.arm_side)
 
     def _guard(self, stage):
         if not self.execute or self._stage != stage or self._aborted:
@@ -221,6 +259,8 @@ class HardwareBackend:
     def _set_hand_angles(self, angles):
         # O6 angle commands terminate at DISPATCHED. Position/contact is then
         # measured by active telemetry reads, independent of command delivery.
+        if self.attempt is not None:
+            self.attempt.hand_command(angles, label=self._stage, side=self.hand_side)
         command = self.hand.set_percent_angles(angles)
         if command.wait(timeout=0.5).value != "dispatched":
             raise RuntimeError(f"O6 angle command did not dispatch: {command.stage.value}")
@@ -240,6 +280,7 @@ class HardwareBackend:
         raise TimeoutError("O6 failed to reach open posture")
 
     def open_hand(self):
+        self._stage_event("open")
         self._at_waypoint("prepared", self.start)
         issued = time.monotonic()
         command = self.hand.set_current_limits(self.current_limits)
@@ -294,7 +335,7 @@ class HardwareBackend:
 
     def _travel(self, path):
         deadline = time.monotonic() + self.timeout
-        for goal in path:
+        for index, goal in enumerate(path, start=1):
             state = self._feedback()
             if time.monotonic() >= deadline:
                 raise TimeoutError("A7 path deadline exceeded")
@@ -304,6 +345,10 @@ class HardwareBackend:
                 self._check_grip()
             self._arm_commanded = True
             issued = time.monotonic()
+            if self.attempt is not None:
+                self.attempt.arm_command(
+                    goal.joints, label=f"{self._stage}:{index}", side=self.arm_side
+                )
             self.arm.move_j(list(goal.joints), blocking=False)
             while time.monotonic() < deadline:
                 feedback = self._feedback()
@@ -325,6 +370,7 @@ class HardwareBackend:
                 raise TimeoutError("A7 did not reach grasp waypoint")
 
     def approach(self):
+        self._stage_event("approach")
         self._at_waypoint("open", self.start)
         self.arm.set_velocities([self.velocity] * 7)
         self.arm.set_accelerations([self.acceleration] * 7)
@@ -332,11 +378,13 @@ class HardwareBackend:
         self._stage = "approached"
 
     def descend(self):
+        self._stage_event("descend")
         self._at_waypoint("approached", self.routes["approach"][-1])
         self._travel(self.routes["descend"])
         self._stage = "at_target"
 
     def close_hand(self):
+        self._stage_event("close")
         self._at_waypoint("at_target", self.routes["descend"][-1])
         self._set_hand_angles(self.close_angles)
         deadline = time.monotonic() + self.timeout
@@ -358,6 +406,7 @@ class HardwareBackend:
         raise TimeoutError("O6 closure produced no sustained opposing contact evidence")
 
     def lift(self):
+        self._stage_event("lift")
         self._at_waypoint("gripped", self.routes["descend"][-1])
         self._travel(self.routes["lift"])
         self._stage = "lifted"
@@ -367,23 +416,30 @@ class HardwareBackend:
         return {**self._check_grip(), "tcp_rise_m": measured.pose[2] - self.target[2]}
 
     def lower_to_fixture(self):
+        self._stage_event("lower")
         self._at_waypoint("lifted", self.routes["lift"][-1])
         self._travel([*reversed(self.routes["lift"][:-1]), self.routes["descend"][-1]])
         self._stage = "returned"
 
     def finish(self):
+        self._stage_event("finish")
         self._at_waypoint("returned", self.routes["descend"][-1])
         self._open()
         self._travel([*reversed(self.routes["descend"][:-1]), self.routes["approach"][-1]])
         self._stage = "finished"
+        self._attempt_outcome = "ok"
+        if self.attempt is not None:
+            self.attempt.finish("ok")
 
     def abort(self):
         if self._aborted:
             return
         self._aborted = True
+        self._attempt_outcome = "aborted"
         try:
             if self._arm_commanded:
                 self.arm.emergency_stop()
+                event("safety.stop", level="warning", holding=self._loaded, result="sent")
         finally:
             if self._hand_commanded and not self._loaded:
                 angles = self._sample(self.hand.get_angles, "percent")
