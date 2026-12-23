@@ -122,7 +122,7 @@ def test_quota_is_shared_by_concurrent_processes(tmp_path):
     processes = [subprocess.Popen(command) for command in commands]
     statuses = [process.wait() for process in processes]
     assert sorted(statuses) == [0, 3]
-    assert sum(path.stat().st_size for path in tmp_path.glob("o*")) == 600
+    assert sum((tmp_path / name).stat().st_size for name in ("one", "two") if (tmp_path / name).exists()) == 600
 
 
 def test_quota_does_not_evict_a_locked_run(tmp_path):
