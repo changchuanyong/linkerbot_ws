@@ -3,7 +3,8 @@
 #   1. bring DOWN can* adapters up at 1 Mbit/s (UP ones untouched),
 #   2. identify left/right arm and hand by CAN device identity,
 #   3. write udev rules from the current USB port paths,
-#   4. rename to can_left_arm / can_right_arm / can_left_hand / can_right_hand,
+#   4. rename to can_left_arm / can_right_arm / can_left_hand / can_right_hand
+#      (only interfaces whose name differs; correctly named UP ones untouched),
 #   5. bring the renamed interfaces up and print the identity mapping.
 #
 # Run directly: ./tools/init_can.sh  (re-executes with sudo if needed)
@@ -26,6 +27,8 @@ fi
 RULES_SRC="$ROOT/config/local/99-linkerbot-can.rules"
 RULES_DST="/etc/udev/rules.d/99-linkerbot-can.rules"
 STABLE_NAMES=(can_left_arm can_right_arm can_left_hand can_right_hand)
+MAPPING_TMP=$(mktemp)
+trap 'rm -f "$MAPPING_TMP"' EXIT
 
 bring_up_all() {
     for sys in /sys/class/net/can*; do
@@ -34,6 +37,9 @@ bring_up_all() {
         if [[ $(cat "$sys/operstate") == "up" ]]; then
             continue
         fi
+        # operstate down covers stopped and UP-but-bus-off alike; downing is
+        # safe here and required before the bitrate can be changed.
+        ip link set dev "$dev" down 2>/dev/null || true
         if ip link set dev "$dev" type can bitrate 1000000 && ip link set dev "$dev" up; then
             echo "[init_can] $dev 已按 1 Mbps 拉起"
         else
@@ -43,9 +49,14 @@ bring_up_all() {
 }
 
 # 1. All adapters must be UP before identity probing can talk to them.
-bring_up_all >/dev/null
+bring_up_all
 
-if [[ "${1:-}" != "--from-file" ]]; then
+MODE=probe
+if [[ "${1:-}" == "--from-file" ]]; then
+    MODE=from-file
+fi
+
+if [[ "$MODE" == "probe" ]]; then
     if [[ -f /opt/ros/jazzy/setup.bash ]]; then
         set +u
         # shellcheck disable=SC1091
@@ -54,7 +65,7 @@ if [[ "${1:-}" != "--from-file" ]]; then
     fi
 
     identity_json=$(LINKERBOT_CAN_IDENTITY=1 "$ARM_PY" tools/can_identity.py --json)
-    python3 - "$identity_json" "$RULES_SRC" <<'PY'
+    python3 - "$identity_json" "$RULES_SRC" "$MAPPING_TMP" <<'PY'
 import json
 import subprocess
 import sys
@@ -98,6 +109,10 @@ for role in ("left_arm", "right_arm", "left_hand", "right_hand"):
         f'SUBSYSTEM=="net", ACTION=="add", ENV{{ID_PATH}}=="{id_path}", NAME="{names[role]}"'
     )
 out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+Path(sys.argv[3]).write_text(
+    "".join(f"{role} {payload[role]['interface']}\n" for role in names if role in payload),
+    encoding="utf-8",
+)
 print(f"[init_can] 已写入 {out}")
 PY
 elif [[ ! -f "$RULES_SRC" ]]; then
@@ -109,24 +124,53 @@ fi
 install -m 0644 "$RULES_SRC" "$RULES_DST"
 udevadm control --reload-rules
 
-for dev in /sys/class/net/can*; do
-    [[ -e "$dev" ]] || continue
-    ip link set dev "${dev##*/}" down 2>/dev/null || true
-done
-
-udevadm trigger --subsystem-match=net --action=add
-udevadm settle
-
 missing=0
-for name in "${STABLE_NAMES[@]}"; do
-    if ip link show dev "$name" >/dev/null 2>&1; then
-        ip link set dev "$name" type can bitrate 1000000
-        ip link set dev "$name" up
-    else
-        echo "未找到接口: $name" >&2
-        missing=1
-    fi
-done
+if [[ "$MODE" == "probe" ]]; then
+    # Surgical rename: only touch interfaces whose name differs from their role.
+    # PCAN adapters can fail to restart after a down/up cycle, so correctly
+    # named UP interfaces must not be downed.
+    for name in "${STABLE_NAMES[@]}"; do
+        role=${name#can_}
+        iface=$(awk -v r="$role" '$1==r{print $2}' "$MAPPING_TMP")
+        if [[ -z "$iface" ]]; then
+            echo "未识别到角色: $role" >&2
+            missing=1
+            continue
+        fi
+        if [[ "$iface" == "$name" ]]; then
+            continue
+        fi
+        if ip link set dev "$iface" down \
+            && ip link set dev "$iface" name "$name" \
+            && ip link set dev "$name" type can bitrate 1000000 \
+            && ip link set dev "$name" up; then
+            echo "[init_can] $iface -> $name"
+        else
+            echo "[init_can] 警告: $iface -> $name 失败；重插该适配器再试" >&2
+            missing=1
+        fi
+    done
+else
+    # --from-file: no live identity mapping; apply rules via udev add events.
+    # Interfaces already bearing a stable name are left untouched.
+    for dev in /sys/class/net/can*; do
+        [[ -e "$dev" ]] || continue
+        d=${dev##*/}
+        case " ${STABLE_NAMES[*]} " in *" $d "*) continue ;; esac
+        ip link set dev "$d" down 2>/dev/null || true
+    done
+    udevadm trigger --subsystem-match=net --action=add
+    udevadm settle
+    for name in "${STABLE_NAMES[@]}"; do
+        if ip link show dev "$name" >/dev/null 2>&1; then
+            ip link set dev "$name" type can bitrate 1000000
+            ip link set dev "$name" up
+        else
+            echo "未找到接口: $name" >&2
+            missing=1
+        fi
+    done
+fi
 
 ip -br link show | grep -E 'can_' || true
 if [[ "$missing" -ne 0 ]]; then
