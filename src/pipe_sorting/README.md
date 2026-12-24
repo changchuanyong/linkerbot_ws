@@ -13,7 +13,7 @@ export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_d
 "$PWD/.venvs/linkerbot-mujoco/bin/python" -m pipe_sorting.grasp sim
 ```
 
-仿真从 `HOME_LEFT` 开始，通过力矩执行器接近并夹住管口。在连续 0.4 秒内，检查自由管件上升至少 50 mm、算得的底部间隙至少 8 mm、倾角小于 30°、速度小于 0.2 m/s、拇指及对侧手指均有接触力，而且桌面支撑力不超过 0.01 N。结果输出到标准输出。原入口 `tools/grasp_sim.py` 仍输出原格式的测量值。
+仿真从 `HOME_LEFT` 开始，通过力矩执行器接近并夹住管口。在连续 0.4 秒内，检查自由管件上升至少 50 mm、算得的底部间隙至少 8 mm、倾角小于 30°、速度小于 0.2 m/s、拇指及对侧手指均有接触力，而且桌面支撑力不超过 0.01 N。结果输出到标准输出。原入口 `tools/sim/grasp_sim.py` 仍输出原格式的测量值。
 
 ## 配置实机固定工位
 

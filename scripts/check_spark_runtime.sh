@@ -59,7 +59,7 @@ with TemporaryDirectory() as tmp:
         raise RuntimeError(result)
     print("U009 sample:", result["validation"])
 PY
-"$sim" tools/grasp_sim.py
+"$sim" tools/sim/grasp_sim.py
 "$sim" - <<'PY'
 import sys
 from pathlib import Path

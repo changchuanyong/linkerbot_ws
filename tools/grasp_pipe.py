@@ -24,6 +24,9 @@ import grasp_camera
 import grasp_cli
 import ik_parallel
 import plan_pipe_grasp as planner
+
+# replay_drag_state lives in tools/teach/
+sys.path.insert(0, str(Path(__file__).resolve().parent / "teach"))
 import replay_drag_state as replay
 import runlog
 

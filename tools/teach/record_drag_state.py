@@ -7,6 +7,11 @@ hardware procedure before starting this logger.
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import runlog
 
 import argparse
@@ -15,7 +20,6 @@ from datetime import datetime, timezone
 import math
 from pathlib import Path
 import select
-import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]

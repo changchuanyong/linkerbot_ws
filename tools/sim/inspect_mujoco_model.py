@@ -3,12 +3,16 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import runlog
 
 import argparse
 import os
 from pathlib import Path
-import sys
 
 
 REQUIRED_JOINTS = (

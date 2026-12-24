@@ -4,15 +4,19 @@
 Dry-run is the default. This script only controls the hand; it does not move A7.
 O6 percent targets must be calibrated for the actual hand/object before execution.
 
-"$PWD/.venvs/linkerbot-arm-jazzy/bin/python" -u tools/hand_close.py   --channel can_left_hand --side left --target-percent 100 100 100 100 100 100   --speed 5 --timeout 60 --execute
+"$PWD/.venvs/linkerbot-arm-jazzy/bin/python" -u tools/hardware/hand_close.py   --channel can_left_hand --side left --target-percent 100 100 100 100 100 100   --speed 5 --timeout 60 --execute
 
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import runlog
 
 import argparse
-import sys
 import time
 
 JOINTS = ("thumb_flex", "thumb_abd", "index", "middle", "ring", "pinky")

@@ -100,14 +100,14 @@ A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 ```bash
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
 SIM_PY="$PWD/.venvs/linkerbot-mujoco/bin/python"
-"$SIM_PY" tools/inspect_mujoco_model.py --model "$A7_O6_MJCF"
+"$SIM_PY" tools/sim/inspect_mujoco_model.py --model "$A7_O6_MJCF"
 "$SIM_PY" -m mujoco.viewer --mjcf="$A7_O6_MJCF"
 ```
 
-模型加载后可用 `tools/grasp_sim.py` 在无显示环境跑完整的接近 → 合手 → 提起序列，并输出验证证据：
+模型加载后可用 `tools/sim/grasp_sim.py` 在无显示环境跑完整的接近 → 合手 → 提起序列，并输出验证证据：
 
 ```bash
-"$SIM_PY" tools/grasp_sim.py --model "$A7_O6_MJCF"
+"$SIM_PY" tools/sim/grasp_sim.py --model "$A7_O6_MJCF"
 ```
 
 脚本从参考工程的 `HOME_LEFT` 复位姿态开始；MJCF 原始零位的左臂垂在桌沿下方，直接插值到预抓取位会把 L7 扫进桌面。2026-12-03 在本机 Windows（Python 3.12.14、MuJoCo 3.17.0）通过：提起 0.102 m、离桌间隙 0.090 m、倾角 12.6°、拇指 3.84 N / 四指 4.50 N、保持 0.4 s。这是单一固定初始位姿的烟雾检查，不代表随机位姿、质量/摩擦扰动或实机抓取效果。

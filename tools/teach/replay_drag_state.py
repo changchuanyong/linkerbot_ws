@@ -6,13 +6,17 @@ sequence of the recorded joint states; it does not reproduce the original timing
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import runlog
 
 import argparse
 import csv
 import math
 from pathlib import Path
-import sys
 import time
 
 import numpy as np

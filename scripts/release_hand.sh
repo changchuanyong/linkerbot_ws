@@ -62,7 +62,7 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
 fi
 
 CMD=(
-    "$PYTHON" -u "$WORKSPACE/tools/hand_close.py"
+    "$PYTHON" -u "$WORKSPACE/tools/hardware/hand_close.py"
     --channel can_left_hand
     --side left
     --target-percent 100 100 100 100 100 100

@@ -141,7 +141,7 @@ python3 -m venv "$PWD/.venvs/linkerbot-mujoco"
 SIM_PY="$PWD/.venvs/linkerbot-mujoco/bin/python"
 "$SIM_PY" -m pip install 'mujoco==3.17.0'
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
-"$SIM_PY" tools/inspect_mujoco_model.py --model "$A7_O6_MJCF"
+"$SIM_PY" tools/sim/inspect_mujoco_model.py --model "$A7_O6_MJCF"
 ```
 
 烟雾检查成功后，可在有桌面显示的会话中打开模型：

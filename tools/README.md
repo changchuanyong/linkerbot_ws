@@ -1,5 +1,13 @@
 # A7 调试工具
 
+目录布局：
+
+- `hardware/` — 硬件诊断入口：`hw_check.py`（单文件零依赖，可拷走）、`arm_probe.py`、`hand_probe.py`、`hand_close.py`
+- `teach/` — 拖动示教录制/回放：`record_drag_state.py`、`replay_drag_state.py`
+- `sim/` — 仿真：`grasp_sim.py`、`inspect_mujoco_model.py`
+- 根目录 — 抓取/运动/视觉/标定工具，以及共享基础设施 `can_identity.py`、`workspace_sdk.py`、`runlog.py`
+- shell 脚本在仓库顶层 `scripts/`（`init_can.sh` 等）
+
 相机、手眼标定与管件抓取工具见 [Spark 工具说明](README.spark.md)。工具入口默认把运行记录写到 `var/log/`，见[运行日志与抓取轨迹](../docs/logging.md)。
 
 在 Spark 的工作区根目录加载 Jazzy 和 A7 SDK 环境。按 USB 路径核对 [CAN 接线与接口](../docs/spark-deployment.md#核对右臂接口)，再设置 `A7_CAN`。同一条 CAN 总线由一个控制进程使用。
@@ -170,7 +178,7 @@ O6 的抓取力度、合手时序和不停带方案均未验证，分拣流程�
 ```bash
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
 SIM_PY="$PWD/.venvs/linkerbot-mujoco/bin/python"
-"$SIM_PY" tools/inspect_mujoco_model.py --model "$A7_O6_MJCF"
+"$SIM_PY" tools/sim/inspect_mujoco_model.py --model "$A7_O6_MJCF"
 "$SIM_PY" -m mujoco.viewer --mjcf="$A7_O6_MJCF"
 ```
 
@@ -178,12 +186,12 @@ SIM_PY="$PWD/.venvs/linkerbot-mujoco/bin/python"
 
 ## MuJoCo 抓取序列烟雾检查
 
-`tools/grasp_sim.py` 在固定场景、固定初始位姿下跑完整的接近 → 合手 → 提起序列，打印提起高度、离桌间隙、倾角、速度、拇指/四指/桌面力和保持时间。只导入 MuJoCo，不连接 CAN 或实机 SDK。
+`tools/sim/grasp_sim.py` 在固定场景、固定初始位姿下跑完整的接近 → 合手 → 提起序列，打印提起高度、离桌间隙、倾角、速度、拇指/四指/桌面力和保持时间。只导入 MuJoCo，不连接 CAN 或实机 SDK。
 
 ```bash
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
 SIM_PY="$PWD/.venvs/linkerbot-mujoco/bin/python"
-"$SIM_PY" tools/grasp_sim.py --model "$A7_O6_MJCF"
+"$SIM_PY" tools/sim/grasp_sim.py --model "$A7_O6_MJCF"
 ```
 
 退出码：`0` 通过 / `1` 序列失败（碰撞、未形成夹持或提起不达标）/ `2` 模型或 MuJoCo 缺失。
