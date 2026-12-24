@@ -74,7 +74,7 @@ ROS 2 通信测试需要 `rclpy` 和 `geometry_msgs`。三项[旧圆管抓取库
 source /opt/ros/jazzy/setup.bash
 A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 : "${A7_CAN:?请先设置已核实的右臂接口}"
-"$A7_PY" tools/arm_probe.py --can "$A7_CAN" --side right
+"$A7_PY" tools/hardware/arm_probe.py --can "$A7_CAN" --side right
 ```
 
 检查 TCP、七轴反馈和使能状态。用本次探测获得的位姿，或现场审核过的 TCP 目标，替换下面六个参数后执行预检。`X Y Z` 单位为米，`RX RY RZ` 单位为弧度。
@@ -122,7 +122,7 @@ SIM_PY="$PWD/.venvs/linkerbot-mujoco/bin/python"
 python3 tools/fetch_vendor_deps.py --with-hand
 ```
 
-只读核对与绝对指位测试见 [Spark 部署说明](docs/spark-deployment.md#灵巧手-o6)。手的接口按 USB 端口单独核对，`tools/hand_probe.py --can` 只扫指定总线。固定工位抓取通过 O6 读取夹持时的指位和电流。
+只读核对与绝对指位测试见 [Spark 部署说明](docs/spark-deployment.md#灵巧手-o6)。手的接口按 USB 端口单独核对，`tools/hardware/hand_probe.py --can` 只扫指定总线。固定工位抓取通过 O6 读取夹持时的指位和电流。
 
 ## 可选 ROS 2 关节驱动
 

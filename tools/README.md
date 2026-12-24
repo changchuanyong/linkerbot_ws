@@ -15,7 +15,7 @@ PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 ## 阶段 0 只读
 
 ```bash
-"$PY" tools/arm_probe.py --can "$A7_CAN" --side right
+"$PY" tools/hardware/arm_probe.py --can "$A7_CAN" --side right
 ```
 
 使能全 False、KP 15、力矩 0、反馈新鲜 True。
@@ -25,7 +25,7 @@ PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 清空臂下方、移开灵巧手、人站急停旁。
 
 ```bash
-"$PY" tools/arm_probe.py --can "$A7_CAN" --side right --enable-test --countdown 10
+"$PY" tools/hardware/arm_probe.py --can "$A7_CAN" --side right --enable-test --countdown 10
 ```
 
 位置变化 < 5 mm 退出 0，否则退出 4。
@@ -67,7 +67,7 @@ PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 
 实测预检：IK 位置误差 0.079 mm，关节最大位移 0.052 rad。
 
-换目标时先跑 `tools/arm_probe.py` 读当前 TCP，再把 6 个数替换掉。**模板里的 `X Y Z RX RY RZ` 是占位符，直接粘会报 `invalid float value: 'X'`。**
+换目标时先跑 `tools/hardware/arm_probe.py` 读当前 TCP，再把 6 个数替换掉。**模板里的 `X Y Z RX RY RZ` 是占位符，直接粘会报 `invalid float value: 'X'`。**
 
 关节最大位移 < 0.3 rad（超过自动拒绝），到位 < 2 mm。
 
@@ -141,14 +141,14 @@ touch tools/.hold_stop
 
 ## 阶段 6 灵巧手 O6
 
-`tools/hand_probe.py` 用独立的 `linkerbot-hand` SDK，按 `--can` 只扫指定总线，不碰机械臂接口。安装见 [Spark 部署说明](../docs/spark-deployment.md#灵巧手-o6)。
+`tools/hardware/hand_probe.py` 用独立的 `linkerbot-hand` SDK，按 `--can` 只扫指定总线，不碰机械臂接口。安装见 [Spark 部署说明](../docs/spark-deployment.md#灵巧手-o6)。
 
 ```bash
 # 只读：身份 + 关节角 + 故障字节
-"$PY" tools/hand_probe.py --can "$HAND_CAN"
+"$PY" tools/hardware/hand_probe.py --can "$HAND_CAN"
 
 # 绝对指位再恢复（手指会动，先清空手部周围）
-"$PY" tools/hand_probe.py --can "$HAND_CAN" --close-test --percent "${HAND_TARGET_PERCENT:?请填写已核对的绝对目标指位}"
+"$PY" tools/hardware/hand_probe.py --can "$HAND_CAN" --close-test --percent "${HAND_TARGET_PERCENT:?请填写已核对的绝对目标指位}"
 ```
 
 手没有使能/失能，通电即保持位置。`--close-test` 先倒计时再下发百分比角，稳定后读回，然后恢复起始角；起始角缺百分比表示时跳过恢复并退出 `4`，手指会停在闭合位置。退出码：`0` 成功 / `2` 参数或未装 SDK / `3` 通信或指令失败 / `4` 读取失败或无法恢复 / `5` 发现失败 / `130` 中断。

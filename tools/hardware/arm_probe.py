@@ -7,19 +7,23 @@
 用法
 ----
     # 阶段 0：只读
-    python tools/arm_probe.py --can can_right_arm --side right
+    python tools/hardware/arm_probe.py --can can_right_arm --side right
 
     # 阶段 1：测使能下垂（臂会短暂失能再使能，确认已托住或周围安全）
-    python tools/arm_probe.py --can can_right_arm --side right --enable-test
+    python tools/hardware/arm_probe.py --can can_right_arm --side right --enable-test
 """
 
 from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import runlog
 
 import argparse
 import math
-import sys
 import time
 
 NUM_JOINTS = 7

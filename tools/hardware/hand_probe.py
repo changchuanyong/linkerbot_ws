@@ -10,18 +10,22 @@
 用法
 ----
     # 阶段 0：只读，握手身份 + 读一次角度和故障字节
-    python tools/hand_probe.py --can can_left_hand
+    python tools/hardware/hand_probe.py --can can_left_hand
 
     # 阶段 1：绝对指位再复位（手指会动，先清空手部周围）
-    python tools/hand_probe.py --can can_left_hand --close-test --percent 10
+    python tools/hardware/hand_probe.py --can can_left_hand --close-test --percent 10
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import runlog
 
 import argparse
-import sys
 import time
 
 EXIT_OK = 0

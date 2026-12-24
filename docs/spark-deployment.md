@@ -175,13 +175,13 @@ A7_CONSTRAINTS="$PWD/third_party/linkerbot-arm-python/constraints/ros-jazzy.txt"
 
 ```bash
 : "${HAND_CAN:?请先设置已核实的手接口}"
-"$A7_PY" tools/hand_probe.py --can "$HAND_CAN"
+"$A7_PY" tools/hardware/hand_probe.py --can "$HAND_CAN"
 ```
 
 身份行应给出 `型号=O6`、侧别、序列号和固件，与[接线记录](hardware-can-map.md)中的 SN 对应。手指测试采用六轴统一的绝对百分比。屈曲轴的 0% 接近屈曲端，100% 接近伸展端，拇指外展轴按自己的行程映射。确认起始姿态和周围净空后再设置目标值。
 
 ```bash
-"$A7_PY" tools/hand_probe.py --can "$HAND_CAN" --close-test --percent "${HAND_TARGET_PERCENT:?请填写已核对的绝对目标指位}"
+"$A7_PY" tools/hardware/hand_probe.py --can "$HAND_CAN" --close-test --percent "${HAND_TARGET_PERCENT:?请填写已核对的绝对目标指位}"
 ```
 
 闭合测试会下发百分比角度、等待稳定、读回角度，然后恢复到起始角。起始角读不到百分比表示时脚本跳过恢复并退出 `4`，此时手指停在闭合位置，需要人工确认。O6 的开合姿态、电流限值和接触阈值需要按现场手和管件标定。
