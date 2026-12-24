@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-shot CAN setup:
-#   1. bring every can* adapter up at 1 Mbit/s,
+#   1. bring DOWN can* adapters up at 1 Mbit/s (UP ones untouched),
 #   2. identify left/right arm and hand by CAN device identity,
 #   3. write udev rules from the current USB port paths,
 #   4. rename to can_left_arm / can_right_arm / can_left_hand / can_right_hand,
@@ -31,9 +31,14 @@ bring_up_all() {
     for sys in /sys/class/net/can*; do
         [[ -e "$sys" ]] || continue
         local dev=${sys##*/}
-        ip link set dev "$dev" down 2>/dev/null || true
-        ip link set dev "$dev" type can bitrate 1000000
-        ip link set dev "$dev" up
+        if [[ $(cat "$sys/operstate") == "up" ]]; then
+            continue
+        fi
+        if ip link set dev "$dev" type can bitrate 1000000 && ip link set dev "$dev" up; then
+            echo "[init_can] $dev 已按 1 Mbps 拉起"
+        else
+            echo "[init_can] 警告: $dev 拉起失败；RTNETLINK 超时多为适配器卡死，重插该 USB 口再试" >&2
+        fi
     done
 }
 
