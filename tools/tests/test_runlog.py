@@ -84,7 +84,7 @@ def test_trace_survives_process_death(tmp_path):
         "a = begin_grasp('dynamic');"
         "a.arm_command([1.0]*7, label='sent');"
         "a._mm.flush(); import os; os._exit(7)"
-    ) % (str(Path(__file__).resolve().parents[2] / "src"), str(tmp_path))
+    ) % (str(Path(__file__).resolve().parents[2]), str(tmp_path))
     result = subprocess.run([sys.executable, "-c", script])
     assert result.returncode == 7
     trace = next(tmp_path.rglob("execution.tlog"))
@@ -114,7 +114,7 @@ def test_quota_is_shared_by_concurrent_processes(tmp_path):
         "q = Quota(%r, limit=1000);"
         "raise SystemExit(0 if q.allocate(%r, 600) else 3)"
     )
-    source = str(Path(__file__).resolve().parents[2] / "src")
+    source = str(Path(__file__).resolve().parents[2])
     commands = [
         [sys.executable, "-c", script % (source, str(tmp_path), str(tmp_path / name))]
         for name in ("one", "two")

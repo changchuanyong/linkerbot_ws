@@ -39,6 +39,6 @@ python -m linkerbot_log.reader var/log/runs/<run>/trajectories/<attempt>/executi
 
 ## 接入
 
-动态线路在 `tools/grasp_pipe.py` 创建抓取尝试；固定线路在 `pipe_sorting.grasp` 创建运行，在 `HardwareBackend.prepare` 写入计划，在 `move_j`、手部命令和已有反馈读取处写轨迹。两条线路使用同一个 `linkerbot_log` 包，字段和阶段名称一致。`tools/` 直接从仓库源码加载；ROS 2 运行环境用 `python -m pip install -e src/linkerbot_log` 安装它，再构建 `pipe_sorting`。
+动态线路在 `tools/grasp_pipe.py` 创建抓取尝试；固定线路在 `pipe_sorting.grasp` 创建运行，在 `HardwareBackend.prepare` 写入计划，在 `move_j`、手部命令和已有反馈读取处写轨迹。两条线路使用同一个 `linkerbot_log` 包，字段和阶段名称一致。`tools/` 直接从仓库源码加载；ROS 2 运行环境用 `python -m pip install -e linkerbot_log` 安装它，再构建 `pipe_sorting`。
 
 标定、回放和单点硬件工具只记录运行与关键事件，不产生抓取轨迹。操作员确认只记固定确认点和接受结果，不记自由输入；启动参数中的 token、password、secret 类选项会被屏蔽。
