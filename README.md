@@ -13,7 +13,7 @@ A7 + O6 管件抓取工作区。视觉推理与机械臂控制部署在同一台
 | 左臂动态抓取预检 | [tools/grasp_pipe.py](tools/grasp_pipe.py) | 默认不运动，仍读取 A7/O6、相机、标定和轨迹 CSV |
 | ROS 2 位姿桥与固定工位抓取 | [src/pipe_sorting](src/pipe_sorting/README.md) | 独立流程，使用自己的配置和执行条件 |
 
-**真机提示**　[启动脚本](tools/start_grasp_execute.sh)和[预览保存脚本](tools/run_grasp_execute.py)均内置 `--execute`。首次确认后，机械臂会先回放轨迹，再检测管件。请勿用这两个脚本做只读检查。接口、默认值及阶段确认见 [Spark 抓取说明](tools/README.spark.md#真机管件抓取自动命令-o6-闭合)。
+**真机提示**　[启动脚本](scripts/start_grasp_execute.sh)和[预览保存脚本](tools/run_grasp_execute.py)均内置 `--execute`。首次确认后，机械臂会先回放轨迹，再检测管件。请勿用这两个脚本做只读检查。接口、默认值及阶段确认见 [Spark 抓取说明](tools/README.spark.md#真机管件抓取自动命令-o6-闭合)。
 
 ## 目录与数据
 
@@ -37,7 +37,7 @@ linkerbot_ws/
 
 ## 离线开发与测试
 
-已部署的 Spark 工作区可直接运行 `bash tools/check_spark_runtime.sh --tests` 检查本机环境、离线视觉推理和仿真。新检出与环境导入见 [Spark 部署](docs/spark-deployment.md#同机新检出)，单轮传送带仿真见 [U009 复现命令](conveyor_grasp_bundle/README.md#spark-固定位置复现)。
+已部署的 Spark 工作区可直接运行 `bash scripts/check_spark_runtime.sh --tests` 检查本机环境、离线视觉推理和仿真。新检出与环境导入见 [Spark 部署](docs/spark-deployment.md#同机新检出)，单轮传送带仿真见 [U009 复现命令](conveyor_grasp_bundle/README.md#spark-固定位置复现)。
 
 抓取流程由 `tools/grasp_pipe.py` 串联。[参数校验](tools/grasp_cli.py)、[RGB-D 观测与拟合](tools/grasp_observations.py)、[测速与拦截时间](tools/grasp_motion.py)、[候选筛选与连续 IK](tools/grasp_ik.py) 可分别检查。部署时一起同步 `tools/`。默认读取 `camera_calibration/calibration.json`、`conveyor_grasp_bundle/grasp_library/{library,object}.json` 和 `Log/` 最新的左臂拖拽 CSV。新检出需要另备现场标定和轨迹。
 
@@ -87,7 +87,7 @@ A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 
 ## ROS 2 视觉与固定工位分拣
 
-用 `bash tools/run_foundationpose.sh --check` 检查内部视觉资源，再启动带 `--ros-pose-topic /fdpose/pose` 的 RGB-D 视觉入口，在同机检查 `/fdpose/pose`。该话题使用 `geometry_msgs/msg/PoseStamped`，位姿在相机光学坐标系中。具体命令和管件资产的配置方式见 [Spark 部署与验收](docs/spark-deployment.md#视觉验证)。
+用 `bash scripts/run_foundationpose.sh --check` 检查内部视觉资源，再启动带 `--ros-pose-topic /fdpose/pose` 的 RGB-D 视觉入口，在同机检查 `/fdpose/pose`。该话题使用 `geometry_msgs/msg/PoseStamped`，位姿在相机光学坐标系中。具体命令和管件资产的配置方式见 [Spark 部署与验收](docs/spark-deployment.md#视觉验证)。
 
 视觉桥发布 A7 基座系下同一采集时刻的 TCP 候选和管件原点。独立的抓取程序可在 MuJoCo 中运行，也可使用现场标定的配置驱动右 A7/O6 在静止工位提管、验证并放回。实机入口默认预检，显式传入 `--execute` 才进入动作阶段。[运行方式与现场配置](src/pipe_sorting/README.md)
 

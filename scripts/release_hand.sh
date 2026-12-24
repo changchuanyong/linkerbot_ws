@@ -3,9 +3,9 @@ set -eo pipefail
 
 # 安全松开左手 O6，不移动 A7。默认所有关节张开到 100%，速度 5。
 # 用法：
-#   tools/release_hand.sh              # 张开左手（会要求按 Enter 确认）
-#   tools/release_hand.sh --dry-run    # 只读当前角度，不发送动作
-#   tools/release_hand.sh --side right --channel can_right_hand --speed 20
+#   scripts/release_hand.sh              # 张开左手（会要求按 Enter 确认）
+#   scripts/release_hand.sh --dry-run    # 只读当前角度，不发送动作
+#   scripts/release_hand.sh --side right --channel can_right_hand --speed 20
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
@@ -13,7 +13,7 @@ cd "$WORKSPACE"
 
 usage() {
     cat <<'USAGE'
-用法: tools/release_hand.sh [--dry-run] [hand_close.py 参数...]
+用法: scripts/release_hand.sh [--dry-run] [hand_close.py 参数...]
 
 默认执行：
   --channel can_left_hand

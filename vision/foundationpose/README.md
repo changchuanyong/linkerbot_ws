@@ -4,7 +4,7 @@
 
 Spark 已部署并验证此联合识别版本。本地工作树同步自 Spark 部署代码，基线为 Git 提交 `a48b537`；Spark 联合识别所需的模型文件与 TensorRT 引擎现已同步到本地；文件清单及设备兼容说明见 [`LOCAL_DOWNLOAD.md`](LOCAL_DOWNLOAD.md)。
 
-以下视觉工程示例从工作区的 `vision/foundationpose/` 目录执行。也可直接在工作区根目录使用 `bash tools/run_foundationpose.sh --check`。模型和运行环境要求见 [Spark 部署](../../docs/spark-deployment.md#视觉验证)。
+以下视觉工程示例从工作区的 `vision/foundationpose/` 目录执行。也可直接在工作区根目录使用 `bash scripts/run_foundationpose.sh --check`。模型和运行环境要求见 [Spark 部署](../../docs/spark-deployment.md#视觉验证)。
 
 ## 识别流程
 

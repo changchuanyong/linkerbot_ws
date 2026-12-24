@@ -5,7 +5,7 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 
 if [[ $# != 4 ]]; then
-    echo "Usage: bash tools/prepare_spark_runtime.sh ARM_VENV MUJOCO_VENV VISION_CONDA ORBBEC_OVERLAY" >&2
+    echo "Usage: bash scripts/prepare_spark_runtime.sh ARM_VENV MUJOCO_VENV VISION_CONDA ORBBEC_OVERLAY" >&2
     exit 2
 fi
 [[ $(uname -m) == aarch64 && -r /opt/ros/jazzy/setup.bash ]] || {

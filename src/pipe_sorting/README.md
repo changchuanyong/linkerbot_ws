@@ -44,7 +44,7 @@ cp -n src/pipe_sorting/config/grasp.example.json config/local/grasp.json
 
 ## 在 Spark 上运行
 
-从工作区根目录运行 `bash tools/run_foundationpose.sh --ros-pose-topic /fdpose/pose` 启动内置视觉，先确认 `/fdpose/pose` 的光学帧、源时间戳及管件中心定义。桥与抓取程序使用同一 ROS 域和时钟，并在两个终端中各自加载下面的环境。
+从工作区根目录运行 `bash scripts/run_foundationpose.sh --ros-pose-topic /fdpose/pose` 启动内置视觉，先确认 `/fdpose/pose` 的光学帧、源时间戳及管件中心定义。桥与抓取程序使用同一 ROS 域和时钟，并在两个终端中各自加载下面的环境。
 
 ```bash
 # 从当前工作区根目录执行

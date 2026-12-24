@@ -120,8 +120,8 @@ source "$PWD/vision/foundationpose/install/local_setup.bash"
 工作区的独立视觉入口默认选择 DN110-U009（中财PVC110直弯）。`plan_pipe_grasp.py` 和 `grasp_pipe.py` 默认使用 FoundationPose 从当前 RGB-D 帧估计 U009 位姿，经固定坐标变换接入抓取库与 IK。
 
 ```bash
-bash tools/run_foundationpose.sh --check
-bash tools/run_foundationpose.sh --frames 0
+bash scripts/run_foundationpose.sh --check
+bash scripts/run_foundationpose.sh --frames 0
 ```
 
 `--perception rgbd-cad` 可在抓取脚本中选择原有视觉流程。坐标定义和调用说明见 `vision/README.md`。
@@ -216,7 +216,7 @@ FoundationPose 的 U009 原始姿态可能出现绕目标坐标系 Y 轴 180° �
 | 入口 | 默认行为 |
 | --- | --- |
 | `tools/grasp_pipe.py` | FoundationPose，双帧估速，默认 dry-run。用 `--static-scene` 选择单帧。 |
-| `tools/start_grasp_execute.sh` | **内置 `--execute`**，选择 `rgbd-fast`、左臂 can1、左手 can2、+Y 拦截、预览，速度 0.3 rad/s，加速度 2 rad/s²。 |
+| `scripts/start_grasp_execute.sh` | **内置 `--execute`**，选择 `rgbd-fast`、左臂 can1、左手 can2、+Y 拦截、预览，速度 0.3 rad/s，加速度 2 rad/s²。 |
 | `tools/run_grasp_execute.py` | **无参数运行即请求真机执行**。使用工作区 `camera_calibration/calibration.json`，保存预览至 `camera_captures/` 并模拟按 q。到预览时机械臂可能已移动。仅保留作现场调试。 |
 
 1. **预检**　直接运行 `grasp_pipe.py` 仍会启动或复用相机、连接 A7/O6 并检查轨迹。默认使用 `Log/` 中最新修改的 `left_arm_drag_state_*.csv`，也可用 `--start-state-csv` 指定。dry-run 假定机械臂已在 CSV 末端，使用该关节状态求解 IK。外参缺少 `independent_validation_passed=true` 会警告，程序仍会使用该外参。

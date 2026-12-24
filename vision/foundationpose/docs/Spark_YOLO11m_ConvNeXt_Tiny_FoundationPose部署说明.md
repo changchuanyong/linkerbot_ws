@@ -25,7 +25,7 @@ YOLO 的类别只用于候选框排序和诊断，不会在 ConvNeXt 分类前�
 
 ## 2. Spark 部署目录
 
-从当前工作区根目录调用 `bash tools/run_foundationpose.sh`，脚本使用 `vision/foundationpose/` 内的代码、配置和模型。下面的资源清单以视觉工程为根目录。解释器和 Orbbec 构建步骤见 [Spark 部署](../../../docs/spark-deployment.md#视觉验证)。
+从当前工作区根目录调用 `bash scripts/run_foundationpose.sh`，脚本使用 `vision/foundationpose/` 内的代码、配置和模型。下面的资源清单以视觉工程为根目录。解释器和 Orbbec 构建步骤见 [Spark 部署](../../../docs/spark-deployment.md#视觉验证)。
 
 ## 3. 主要模型与资源
 
@@ -50,7 +50,7 @@ YOLO 引擎和 ConvNeXt 引擎使用当前 Spark 上已经验证的 TensorRT FP1
 先确认 Gemini 相机没有被其他 ROS 2 会话占用，然后在 Spark 执行：
 
 ```bash
-bash tools/run_foundationpose.sh
+bash scripts/run_foundationpose.sh
 ```
 
 默认配置：
@@ -69,9 +69,9 @@ bash tools/run_foundationpose.sh
 用 `--target` 传入完整的中文类别名。程序会自动加载对应的 CAD 网格和坐标变换。包含 `*` 的类别要用引号括起来。
 
 ```bash
-bash tools/run_foundationpose.sh --target '中财PVC110弯头'
-bash tools/run_foundationpose.sh --target '中财PVC75*50斜三通'
-bash tools/run_foundationpose.sh --list-targets
+bash scripts/run_foundationpose.sh --target '中财PVC110弯头'
+bash scripts/run_foundationpose.sh --target '中财PVC75*50斜三通'
+bash scripts/run_foundationpose.sh --list-targets
 ```
 
 在 Spark 桌面终端加 `--show`，可在窗口的下拉框中切换中文类别。`--target` 可指定打开窗口时的初始类别。
@@ -86,7 +86,7 @@ YOLO_CONFIDENCE=0.60 \
 EDGE_MARGIN=64 \
 ORBBEC_SERIAL=CP2C5630002S \
 ORBBEC_WIDTH=848 ORBBEC_HEIGHT=480 \
-bash tools/run_foundationpose.sh
+bash scripts/run_foundationpose.sh
 ```
 
 参数含义：
@@ -100,7 +100,7 @@ bash tools/run_foundationpose.sh
 FoundationPose 的其他参数可追加到脚本后面，例如：
 
 ```bash
-bash tools/run_foundationpose.sh \
+bash scripts/run_foundationpose.sh \
   --init-width 640 \
   --est-refine-iter 3
 ```
@@ -126,7 +126,7 @@ vision/foundationpose/var/export/spark-YYYYMMDD-HHMMSS/
 可以先验证类别映射和输入文件，不打开相机：
 
 ```bash
-bash tools/run_foundationpose.sh --check --target '中财PVC110弯头'
+bash scripts/run_foundationpose.sh --check --target '中财PVC110弯头'
 ```
 
 已在 Spark 上完成的离线检查包括：

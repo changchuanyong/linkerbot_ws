@@ -1,11 +1,11 @@
 # 视觉识别与抓取位姿
 
-`foundationpose/` 集成了 Spark 上的 YOLO11m 检测、ConvNeXt 分类、SAM2 分割及 FoundationPose RGB-D 位姿估计。工作区入口 `tools/run_foundationpose.sh` 默认选择 DN110-U009（中财PVC110直弯，类别 5），与抓取库 `dn110mm-U009` 对应。
+`foundationpose/` 集成了 Spark 上的 YOLO11m 检测、ConvNeXt 分类、SAM2 分割及 FoundationPose RGB-D 位姿估计。工作区入口 `scripts/run_foundationpose.sh` 默认选择 DN110-U009（中财PVC110直弯，类别 5），与抓取库 `dn110mm-U009` 对应。
 
 ```bash
-bash tools/run_foundationpose.sh --check
-bash tools/run_foundationpose.sh --list-targets
-bash tools/run_foundationpose.sh --frames 0
+bash scripts/run_foundationpose.sh --check
+bash scripts/run_foundationpose.sh --list-targets
+bash scripts/run_foundationpose.sh --frames 0
 ```
 
 可以显式传入 `--target` 或 `--part` 选择其他视觉目标。独立识别结果写入 `vision/foundationpose/var/export/`。

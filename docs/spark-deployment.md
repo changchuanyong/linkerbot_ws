@@ -7,7 +7,7 @@
 在 Spark 的 `~/linkerbot_ws` 根目录运行离线检查。它会校验 31 个视觉资源，加载本地 SDK 和 Orbbec 消息，用 `grasp_rgbd/` 中保存的样例执行 GPU 位姿估计，运行固定桌面 MuJoCo 抓取并检查 A7 Lite/O6 传送带仿真控制接口。不启动相机或控制机器人。
 
 ```bash
-bash tools/check_spark_runtime.sh --tests
+bash scripts/check_spark_runtime.sh --tests
 ```
 
 去掉 `--tests` 可跳过 pytest。保留该参数时，测试使用独立 ROS 域 191，可用 `LINKERBOT_TEST_DOMAIN` 指定空闲域。脚本将仿真和视觉环境的包目录追加到测试导入路径末尾，保留 Jazzy 的 NumPy 与 OpenCV 组合。
@@ -25,8 +25,8 @@ python3 tools/fetch_vendor_deps.py --with-hand --with-orbbec --with-sim-referenc
 3. 已有同一台 ARM64 Spark 上验证过的 Python 3.12 环境时，可以一次性导入。参数依次指向 A7 venv、MuJoCo venv、带 PyTorch 和 TensorRT 的视觉 Conda 环境、含 `opt/ros/jazzy/` 和 `usr/` 的 Orbbec 二进制目录。需有 rsync、Python venv、Conda 和可用的本机 Conda 包缓存。可设置 `CONDA_EXE` 指定 Conda 可执行文件。导入不会启动硬件或覆盖已有环境。
 
 ```bash
-bash tools/prepare_spark_runtime.sh "$ARM_VENV" "$MUJOCO_VENV" "$VISION_CONDA" "$ORBBEC_OVERLAY"
-bash tools/check_spark_runtime.sh --tests
+bash scripts/prepare_spark_runtime.sh "$ARM_VENV" "$MUJOCO_VENV" "$VISION_CONDA" "$ORBBEC_OVERLAY"
+bash scripts/check_spark_runtime.sh --tests
 ```
 
 导入与下方从头安装任选一种。导入脚本新建 venv，复制同机依赖并重建命令入口，重新安装本工作区的 SDK。视觉环境使用 `conda create --offline --copy --clone`。仿真环境在自己的包之后查找工作区视觉环境中的 PyTorch 和 PyYAML。导入结束后不需要加载原部署目录。现场 `camera_calibration/` 和 `Log/` 独立管理，换机或改装后要重新核对。
@@ -88,7 +88,7 @@ sudo ip link set dev "$A7_CAN" up
 
 ```bash
 (cd vision/foundationpose && sha256sum -c docs/spark_runtime_resources_20261215.sha256)
-bash tools/run_foundationpose.sh --check
+bash scripts/run_foundationpose.sh --check
 ```
 
 预检只核对文件和目标参数。要单独检查 GPU 运行环境，可运行以下命令。
@@ -117,7 +117,7 @@ source /opt/ros/jazzy/setup.bash
 
 ```bash
 export ROS_DOMAIN_ID=117 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
-bash tools/run_foundationpose.sh --ros-pose-topic /fdpose/pose
+bash scripts/run_foundationpose.sh --ros-pose-topic /fdpose/pose
 ```
 
 另开终端检查消息。

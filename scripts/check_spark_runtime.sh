@@ -4,7 +4,7 @@ set -eo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --tests ) ]]; then
-    echo "Usage: bash tools/check_spark_runtime.sh [--tests]" >&2
+    echo "Usage: bash scripts/check_spark_runtime.sh [--tests]" >&2
     exit 2
 fi
 export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
@@ -20,7 +20,7 @@ prefix=$(ros2 pkg prefix orbbec_camera)
     exit 1
 }
 (cd vision/foundationpose && sha256sum --quiet -c docs/spark_runtime_resources_20261215.sha256)
-bash tools/run_foundationpose.sh --check
+bash scripts/run_foundationpose.sh --check
 "$arm" - <<'PY'
 from pathlib import Path
 import json, sys
