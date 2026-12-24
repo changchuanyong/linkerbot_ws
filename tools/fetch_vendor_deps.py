@@ -87,7 +87,7 @@ def prepare_conveyor(repo: Path) -> None:
         for component in ("arms/a7_lite", "bases/a7_lite_torso", "hands/linkerhand_o6")
     )
     subprocess.run(["git", "lfs", "pull", f"--include={includes}"], cwd=assets, check=True)
-    patch = str(WORKSPACE / "tools/linker-sim-conveyor.patch")
+    patch = str(WORKSPACE / "config/patches/linker-sim-conveyor.patch")
     applied = subprocess.run(
         ["git", "apply", "--reverse", "--check", patch], cwd=repo, stderr=subprocess.DEVNULL
     )

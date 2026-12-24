@@ -15,7 +15,7 @@ bash scripts/check_spark_runtime.sh --tests
 ### 同机新检出
 
 1. 先用 Git LFS 拉取主项目的模型文件。按下方步骤准备视觉工程的上游源码、权重和引擎。
-2. 准备固定版本的 SDK 和两套仿真模型。传送带使用 `linker-sim-mujoco` 的 v1.0.0，脚本会检出对应的资产子模块、拉取 A7 Lite、底座和 O6 网格并应用 [兼容补丁](../tools/linker-sim-conveyor.patch)。补丁只用于仿真。重新执行会检查版本和补丁，保留已有工作树。
+2. 准备固定版本的 SDK 和两套仿真模型。传送带使用 `linker-sim-mujoco` 的 v1.0.0，脚本会检出对应的资产子模块、拉取 A7 Lite、底座和 O6 网格并应用 [兼容补丁](../config/patches/linker-sim-conveyor.patch)。补丁只用于仿真。重新执行会检查版本和补丁，保留已有工作树。
 
 ```bash
 export PATH="$PWD/.venvs/git-lfs/usr/bin:$PATH"  # 可直接使用系统已有的 git-lfs
