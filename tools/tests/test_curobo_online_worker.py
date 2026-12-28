@@ -11,9 +11,14 @@ from tools.curobo_offline.validator import CollisionSample
 class FakeBackend:
     joint_limits = ((-3.0, 3.0),) * 7
     warmup_time_s = 0.0
+    side = "right"
 
     def __init__(self, colliding=False):
         self.colliding = colliding
+        self.scenario = None
+
+    def begin_scenario(self, scenario):
+        self.scenario = scenario
 
     def fk(self, row):
         return tuple(float(v) for v in row[:6])
@@ -55,8 +60,11 @@ def test_plan_request_chains_and_validates():
             {"name": "descend", "target_pose_zyx": [0.3, 0.1, 0.2, 0, 0, 0]},
         ],
     }
-    answer = online_worker.plan_request(FakeBackend(), request)
+    backend = FakeBackend()
+    answer = online_worker.plan_request(backend, request)
     assert answer["ok"] is True
+    assert backend.scenario is not None
+    assert backend.scenario.segments[1].name == "descend"
     approach, descend = answer["segments"]["approach"], answer["segments"]["descend"]
     assert approach["metrics"]["ik_success"] is True
     assert approach["metrics"]["collision_free_complete_path"] is True

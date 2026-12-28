@@ -17,7 +17,7 @@ import numpy as np
 
 from .curobo_backend import CuroboBackend, CuroboUnavailable
 from .model import default_assets
-from .types import Trajectory
+from .types import Scenario, Segment, Trajectory
 from .validator import validate_trajectory
 
 RESAMPLE_STEP_CAP_RAD = 0.1
@@ -53,6 +53,16 @@ def plan_request(backend, request: dict) -> dict:
     segments = request["segments"]
     if not segments:
         raise ValueError("segments must not be empty")
+    # The lift phase treats the pipe as attached to the TCP; begin_scenario
+    # records the contact pose that attachment needs.
+    backend.begin_scenario(Scenario(
+        scenario_id="online", source="fixed", side=backend.side,
+        tcp_offset_m=(0.0, 0.0, 0.0), start_joints=tuple(start),
+        segments=tuple(
+            Segment(segment["name"], tuple(float(v) for v in segment["target_pose_zyx"]))
+            for segment in segments
+        ),
+    ))
     output = {}
     current = start
     total_time = 0.0
