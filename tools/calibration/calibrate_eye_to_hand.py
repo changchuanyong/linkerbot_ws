@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Automatically calibrate a fixed head camera to the A7 robot base.
 
-A rigid AprilTag is attached to the robot hand/palm. The arm moves through a
+A rigid target is attached to the robot hand/palm. The arm moves through a
 small set of poses while the fixed camera observes the tag. The script records
 robot FK poses and camera PnP poses, then solves for both T_base_camera and the
 unknown fixed T_ee_tag using OpenCV robot-world/hand-eye calibration.
@@ -16,8 +16,6 @@ Important:
 
 from __future__ import annotations
 
-import runlog
-
 import argparse
 from itertools import combinations
 import json
@@ -27,12 +25,22 @@ import sys
 import time
 from types import SimpleNamespace
 
+# Direct invocation also needs the shared tools (runlog, SDK and camera).
+TOOLS = str(Path(__file__).resolve().parents[1])
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
 import numpy as np
+
+import runlog
+from calibration import DATA_DIR
 
 # Reuse the exact motion/pose helpers and the camera transport implementation
 # already present in this workspace.
 import goto_pose as goto
 import camera_view
+from calibration import charuco_board
+from calibration import calibration_stillness as stillness
 
 
 INITIAL_JOINT_CONVERGENCE_TOL = 0.003  # rad; final TCP FK tolerance is checked separately
@@ -310,7 +318,7 @@ class OrbbecCamera:
 
 
 # ---------------------------------------------------------------------------
-# AprilTag detection and PnP.
+# Calibration target detection and PnP.
 # ---------------------------------------------------------------------------
 
 def make_apriltag_detector(cv2):
@@ -362,53 +370,66 @@ def detect_apriltag_pose_candidates(cv2, detect_fn, rgb, K, D, tag_size, wanted_
         if wanted_id is not None and marker_id != wanted_id:
             continue
         image_points = np.asarray(corners, dtype=np.float64).reshape(4, 2)
-        area = abs(float(cv2.contourArea(image_points.astype(np.float32))))
-        try:
-            result = cv2.solvePnPGeneric(
-                object_points,
-                image_points,
-                K,
-                D if D.size else None,
-                flags=cv2.SOLVEPNP_IPPE_SQUARE,
-            )
-        except cv2.error:
+        candidates.extend(planar_candidates(
+            cv2, object_points, image_points, K, D, cv2.SOLVEPNP_IPPE_SQUARE,
+            marker_id, max_reprojection_error,
+        ))
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    return candidates
+
+
+def planar_candidates(cv2, object_points, image_points, K, D, flag, marker_id,
+                      max_reprojection_error):
+    candidates = []
+    hull = cv2.convexHull(image_points.astype(np.float32))
+    area = abs(float(cv2.contourArea(hull)))
+    try:
+        result = cv2.solvePnPGeneric(
+            object_points,
+            image_points,
+            K,
+            D if D.size else None,
+            flags=flag,
+        )
+    except cv2.error:
+        return []
+    if not result[0]:
+        return []
+    rvecs, tvecs = result[1], result[2]
+    for rvec, tvec in zip(rvecs, tvecs):
+        tvec = np.asarray(tvec, dtype=np.float64).reshape(3)
+        if tvec[2] <= 0:
             continue
-        if not result[0]:
+        rvec = np.asarray(rvec, dtype=np.float64).reshape(3, 1)
+        if hasattr(cv2, "solvePnPRefineLM"):
+            try:
+                rvec, tvec_refined = cv2.solvePnPRefineLM(
+                    object_points,
+                    image_points,
+                    K,
+                    D if D.size else None,
+                    rvec,
+                    tvec.reshape(3, 1),
+                )
+                tvec = np.asarray(tvec_refined, dtype=np.float64).reshape(3)
+            except cv2.error:
+                pass
+        projected, _ = cv2.projectPoints(
+            object_points, rvec, tvec.reshape(3, 1), K, D if D.size else None
+        )
+        reprojection_error = float(
+            np.sqrt(np.mean(np.sum((projected.reshape(-1, 2) - image_points) ** 2, axis=1)))
+        )
+        if (not np.isfinite(reprojection_error) or reprojection_error > max_reprojection_error
+                or not np.isfinite(tvec).all() or tvec[2] <= 0):
             continue
-        rvecs, tvecs = result[1], result[2]
-        for rvec, tvec in zip(rvecs, tvecs):
-            tvec = np.asarray(tvec, dtype=np.float64).reshape(3)
-            if tvec[2] <= 0:
-                continue
-            rvec = np.asarray(rvec, dtype=np.float64).reshape(3, 1)
-            if hasattr(cv2, "solvePnPRefineLM"):
-                try:
-                    rvec, tvec_refined = cv2.solvePnPRefineLM(
-                        object_points,
-                        image_points,
-                        K,
-                        D if D.size else None,
-                        rvec,
-                        tvec.reshape(3, 1),
-                    )
-                    tvec = np.asarray(tvec_refined, dtype=np.float64).reshape(3)
-                except cv2.error:
-                    pass
-            projected, _ = cv2.projectPoints(
-                object_points, rvec, tvec.reshape(3, 1), K, D if D.size else None
-            )
-            reprojection_error = float(
-                np.sqrt(np.mean(np.sum((projected.reshape(4, 2) - image_points) ** 2, axis=1)))
-            )
-            if reprojection_error > max_reprojection_error:
-                continue
-            R, _ = cv2.Rodrigues(rvec)
-            T_camera_tag = np.eye(4, dtype=np.float64)
-            T_camera_tag[:3, :3] = R
-            T_camera_tag[:3, 3] = tvec
-            candidates.append(
-                (reprojection_error, -area, marker_id, T_camera_tag, image_points)
-            )
+        R, _ = cv2.Rodrigues(rvec)
+        T_camera_tag = np.eye(4, dtype=np.float64)
+        T_camera_tag[:3, :3] = R
+        T_camera_tag[:3, 3] = tvec
+        candidates.append(
+            (reprojection_error, -area, marker_id, T_camera_tag, image_points)
+        )
     candidates.sort(key=lambda item: (item[0], item[1]))
     return candidates
 
@@ -432,9 +453,9 @@ def select_apriltag_pose_candidate(candidates, ambiguity_gap_px=0.08,
         translation_m = float(np.linalg.norm(best[3][:3, 3] - second[3][:3, 3]))
         if gap <= ambiguity_gap_px and angle_deg >= ambiguity_rotation_deg:
             return None, (
-                f"AprilTag pose ambiguous: Δreproj={gap:.3f}px, "
+                f"Planar pose ambiguous: Δreproj={gap:.3f}px, "
                 f"Δrot={angle_deg:.1f}deg, Δt={translation_m*1000:.1f}mm; "
-                "tilt/bring tag closer or improve focus"
+                "tilt/bring target closer or improve focus"
             )
     err, _neg_area, marker_id, T, points = best
     return (marker_id, T, err, points), None
@@ -451,6 +472,39 @@ def detect_apriltag_pose(cv2, detect_fn, rgb, K, D, tag_size, wanted_id,
         return None
     err, _neg_area, marker_id, T, points = candidates[0]
     return marker_id, T, err, points
+
+
+def make_target_detector(cv2, args):
+    if args.target == "charuco":
+        return charuco_board.make_detector(cv2, args.square_mm)
+    return make_apriltag_detector(cv2)
+
+
+def detect_target(cv2, detect_fn, rgb, K, D, args, wanted_id, *, manual=False,
+                  observation=None):
+    if args.target == "charuco":
+        corners, ids = detect_fn(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY))
+        pairs = charuco_board.correspondences(corners, ids, args.square_mm)
+        if pairs is None:
+            count = 0 if ids is None else len(ids)
+            return None, f"ChArUco: {count} corners; need {charuco_board.MIN_CORNERS}+ across 3 rows/cols"
+        candidates = planar_candidates(cv2, *pairs, K, D, cv2.SOLVEPNP_IPPE,
+                                       "ChArUco", args.max_reprojection_error)
+        if not candidates:
+            return None, "ChArUco: pose or reprojection rejected"
+    elif manual:
+        candidates = detect_apriltag_pose_candidates(
+            cv2, detect_fn, rgb, K, D, args.tag_size, wanted_id, args.max_reprojection_error)
+    else:
+        return detect_apriltag_pose(
+            cv2, detect_fn, rgb, K, D, args.tag_size, wanted_id, args.max_reprojection_error), None
+    detection, status = select_apriltag_pose_candidate(
+        candidates, getattr(args, "ambiguity_gap_px", 0.08),
+        getattr(args, "ambiguity_rotation_deg", 8.0))
+    if detection is not None and args.target == "charuco" and observation is not None:
+        observation.update(ids=np.asarray(ids).ravel().tolist(), pixels=pairs[1].tolist(),
+                           K=K.tolist(), D=D.ravel().tolist(), square_mm=args.square_mm)
+    return detection, status
 
 
 def average_transforms(transforms):
@@ -472,15 +526,20 @@ def draw_detection(cv2, rgb, detection, pose_label, collected, required,
     bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
     if detection is not None:
         tag_id, _T, error, points = detection
-        cv2.polylines(bgr, [points.astype(np.int32)], True, (0, 255, 0), 2)
-        center = tuple(np.round(points.mean(axis=0)).astype(int))
-        cv2.circle(bgr, center, 4, (0, 0, 255), -1)
-        text = f"ID={tag_id} reproj={error:.2f}px"
+        if tag_id == "ChArUco":
+            for point in np.rint(points).astype(np.int32):
+                cv2.circle(bgr, tuple(point), 3, (0, 255, 0), 1)
+            text = f"ChArUco {len(points)} corners reproj={error:.2f}px"
+        else:
+            cv2.polylines(bgr, [points.astype(np.int32)], True, (0, 255, 0), 2)
+            center = tuple(np.round(points.mean(axis=0)).astype(int))
+            cv2.circle(bgr, center, 4, (0, 0, 255), -1)
+            text = f"ID={tag_id} reproj={error:.2f}px"
         cv2.putText(bgr, text, (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.65,
                     (0, 255, 0), 2, cv2.LINE_AA)
     else:
         text = detection_status or (
-            "AprilTag not detected" if detection_enabled else "RGB (tag detection OFF)"
+            "Target not detected" if detection_enabled else "RGB (tag detection OFF)"
         )
         cv2.putText(bgr, text, (12, 28),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 0, 255), 2, cv2.LINE_AA)
@@ -520,7 +579,8 @@ def draw_rgbd_preview(cv2, rgb, depth_m, detection, pose_label, collected, requi
 
 
 def run_preview_only(args, cv2, camera=None):
-    """Show the RGB-D stream without AprilTag detection or robot access."""
+    """Preview RGB-D without robot access, optionally overlay ChArUco corners."""
+    detector = make_target_detector(cv2, args) if args.target == "charuco" and args.preview_only else None
     owns_camera = camera is None
     if owns_camera:
         camera = OrbbecCamera(args)
@@ -528,12 +588,15 @@ def run_preview_only(args, cv2, camera=None):
     try:
         print("[preview-only] 显示 RGB 与对齐深度；按 q 或 Esc 退出。", flush=True)
         while True:
-            rgb, depth_m, _K, _D, _metadata = camera.next_frame(timeout=args.capture_timeout)
+            rgb, depth_m, K, D, _metadata = camera.next_frame(timeout=args.capture_timeout)
             processed_rgb = preprocess_rgb(cv2, rgb, denoise=not args.no_rgb_denoise)
             frame_index += 1
+            detection, status = (None, None)
+            if detector is not None:
+                detection, status = detect_target(cv2, detector, processed_rgb, K, D, args, None)
             preview = draw_rgbd_preview(
-                cv2, processed_rgb, depth_m, None, f"frame {frame_index} | q / Esc: quit", 0, 0,
-                detection_enabled=False,
+                cv2, processed_rgb, depth_m, detection, f"frame {frame_index} | q / Esc: quit", 0, 0,
+                detection_enabled=False, detection_status=status,
             )
             cv2.imshow("Eye-to-Hand Calibration | RGB + Registered Depth", preview)
             key = cv2.waitKey(1) & 0xFF
@@ -555,8 +618,8 @@ def wait_for_tag_retry_or_disable(camera, cv2, args, pose_label):
     motor torque and exit, press q/Esc and type DISABLE in the terminal.
     """
     print(
-        "\n[tag] 当前姿态未识别到 AprilTag。机械臂保持使能并停在当前位置；"
-        "请不要断开进程或 CAN。修正 Tag 后按预览窗口 r 重试。",
+        "\n[tag] 当前姿态未识别到标定板。机械臂保持使能并停在当前位置；"
+        "请不要断开进程或 CAN。调整标定板 后按预览窗口 r 重试。",
         flush=True,
     )
     print("[tag] 如确需解除电机保持：按 q/Esc，再在终端输入 DISABLE。", flush=True)
@@ -570,7 +633,7 @@ def wait_for_tag_retry_or_disable(camera, cv2, args, pose_label):
                 cv2, processed_rgb, depth_m, None,
                 f"{pose_label} | HOLD | r: retry, q: release",
                 0, args.frames_per_pose,
-                detection_status="AprilTag not detected; arm holding",
+                detection_status="Target not detected; arm holding",
             )
             cv2.imshow("Eye-to-Hand Calibration | RGB + Registered Depth", preview)
             key = cv2.waitKey(1) & 0xFF
@@ -610,19 +673,38 @@ def wait_for_tag_retry_or_disable(camera, cv2, args, pose_label):
 
 
 def capture_tag_pose(camera, cv2, detect_fn, args, pose_label, expected_id,
-                     sample_index):
+                     sample_index, arm=None):
+    window = stillness.Window(args)
     transforms, errors = [], []
+    frames = []
     last_rgb = None
     last_metadata = None
     deadline = time.monotonic() + args.capture_timeout
     chosen_id = expected_id
     preview_started = False
-    while time.monotonic() < deadline and len(transforms) < args.frames_per_pose:
+    def complete():
+        return len(transforms) >= args.frames_per_pose and (arm is None or window.elapsed >= args.stable_seconds)
+
+    while time.monotonic() < deadline and not complete():
         remaining = max(0.2, deadline - time.monotonic())
         try:
             rgb, depth_m, K, D, metadata = camera.next_frame(min(1.5, remaining))
         except TimeoutError:
+            window.clear()
+            transforms.clear(); errors.clear(); frames.clear()
             continue
+        if arm is not None:
+            fb = arm.get_feedback()
+            if not fb.is_fresh(args.max_feedback_age):
+                window.clear()
+                transforms.clear(); errors.clear(); frames.clear()
+                continue
+            q = np.array([joint.angle for joint in fb.joints], dtype=float)
+            fk = pose_to_matrix(arm.forward_kinematics(q))
+            reset = window.push(time.monotonic(), q, fk)
+            if reset:
+                print(f"[stillness] reset: {reset}", flush=True)
+                transforms.clear(); errors.clear(); frames.clear()
         processed_rgb = preprocess_rgb(cv2, rgb, denoise=not args.no_rgb_denoise)
         if not args.no_preview and not preview_started:
             # Flush a live RGB-D frame to the GUI before entering native OpenCV
@@ -630,7 +712,7 @@ def capture_tag_pose(camera, cv2, detect_fn, args, pose_label, expected_id,
             pending = draw_rgbd_preview(
                 cv2, processed_rgb, depth_m, None, pose_label,
                 len(transforms), args.frames_per_pose,
-                detection_status="AprilTag: detecting...",
+                detection_status="Target: detecting...",
             )
             cv2.imshow("Eye-to-Hand Calibration | RGB + Registered Depth", pending)
             key = cv2.waitKey(1) & 0xFF
@@ -638,16 +720,17 @@ def capture_tag_pose(camera, cv2, detect_fn, args, pose_label, expected_id,
                 raise KeyboardInterrupt("用户退出标定")
             preview_started = True
 
-        detection = detect_apriltag_pose(
-            cv2, detect_fn, processed_rgb, K, D, args.tag_size, chosen_id,
-            args.max_reprojection_error,
-        )
+        observation = {}
+        detection, status = detect_target(
+            cv2, detect_fn, processed_rgb, K, D, args, chosen_id, observation=observation)
         if detection is not None:
             marker_id, T_camera_tag, reproj, _points = detection
             if chosen_id is None:
                 chosen_id = marker_id
-                print(f"[tag] auto-selected AprilTag ID={chosen_id}", flush=True)
+                print(f"[tag] selected target={chosen_id}", flush=True)
             if marker_id == chosen_id:
+                if observation:
+                    frames.append(dict(observation, timestamp_ms=metadata.get("timestamp_ms")))
                 transforms.append(T_camera_tag)
                 errors.append(reproj)
                 last_rgb = rgb
@@ -655,19 +738,21 @@ def capture_tag_pose(camera, cv2, detect_fn, args, pose_label, expected_id,
         if not args.no_preview:
             preview = draw_rgbd_preview(
                 cv2, processed_rgb, depth_m, detection, pose_label,
-                len(transforms), args.frames_per_pose,
+                len(transforms), args.frames_per_pose, detection_status=status,
             )
             cv2.imshow("Eye-to-Hand Calibration | RGB + Registered Depth", preview)
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27):
                 raise KeyboardInterrupt("用户退出标定")
-    if len(transforms) < args.frames_per_pose:
+    if not complete():
         print(
-            f"[capture] {pose_label}: 只获得 {len(transforms)}/{args.frames_per_pose} 帧有效 Tag，跳过该姿态",
+            f"[capture] {pose_label}: 只获得 {len(transforms)}/{args.frames_per_pose} 帧有效标定板图像，跳过该姿态",
             flush=True,
         )
         return None, chosen_id
     return {
+        **({"stillness": window.stats()} if arm is not None else {}),
+        **({"charuco_frames": frames} if frames else {}),
         "T_camera_tag": average_transforms(transforms),
         "reprojection_error_px_median": float(np.median(errors)),
         "reprojection_error_px_mean": float(np.mean(errors)),
@@ -682,7 +767,55 @@ def capture_tag_pose(camera, cv2, detect_fn, args, pose_label, expected_id,
 # OpenCV robot-world/hand-eye solver.
 # ---------------------------------------------------------------------------
 
-def solve_eye_to_hand(cv2, samples):
+def solve_eye_to_hand(cv2, samples, *, weighting="raw", verbose=True):
+    """Refine every finite OpenCV seed independently on the same observations."""
+    seeds = _opencv_candidates(cv2, samples)
+    comparison = [{"method": method, **m} for _, method, _, _, m in seeds]
+    _, name, X, Y, metrics = seeds[0]
+    if not any("charuco_frames" in sample for sample in samples):
+        return X, Y, name, metrics, comparison
+
+    attempts, valid = [], []
+    for _, method, x0, y0, baseline in seeds:
+        trial = dict(accepted=False, initial_solver=method, initial_T_base_camera=x0.tolist(),
+                     initial_T_ee_tag=y0.tolist(), weighting=weighting)
+        attempts.append(trial)
+        try:
+            from calibration.charuco_refinement import refine
+            x, y = refine(cv2, samples, x0, y0, trial, weighting)
+            m = calibration_residuals(samples, x, y)
+            for key, limit in (("translation_rms_m", .02), ("rotation_rms_rad", math.radians(5))):
+                if not math.isfinite(m[key]) or m[key] > max(limit, baseline[key]):
+                    raise ValueError(f"closure {key} exceeds warning limit and got worse")
+            trial.update(accepted=True, T_base_camera=x.tolist(), T_ee_tag=y.tolist())
+            comparison.append({"method": method + "+GLOBAL_REPROJECTION", **m})
+            valid.append((trial, x, y, m))
+        except (ImportError, ValueError, RuntimeError, FloatingPointError, np.linalg.LinAlgError, cv2.error) as exc:
+            trial["reason"] = str(exc)
+    if valid:
+        selected, X, Y, metrics = min(valid, key=lambda entry: (
+            entry[0]["candidate_cost"], entry[0]["candidate_rms_px"], entry[0]["initial_solver"]))
+        name = selected["initial_solver"] + "+GLOBAL_REPROJECTION"
+        if verbose:
+            print(f"[global] {name} {weighting} {selected['poses']} poses, "
+                  f"{selected['frames']} frames, {selected['corners']} corners | RMS "
+                  f"{selected['initial_rms_px']:.4f} -> {selected['candidate_rms_px']:.4f} px, "
+                  f"normalized condition {selected['normalized_condition']:.2f}", flush=True)
+    else:
+        selected = attempts[0]
+        if verbose:
+            print(f"[global] 保留 {name} 初值，未采用优化结果。原因 {selected['reason']}", file=sys.stderr)
+    metrics["global_reprojection"] = dict(selected, attempts=attempts)
+    return X, Y, name, metrics, comparison
+
+
+def solve_opencv(cv2, samples):
+    seeds = _opencv_candidates(cv2, samples)
+    _, name, X, Y, metrics = seeds[0]
+    return X, Y, name, metrics, [{"method": method, **m} for _, method, _, _, m in seeds]
+
+
+def _opencv_candidates(cv2, samples):
     """Solve T_base_camera and T_ee_tag from A_i Y = X B_i.
 
     A_i = T_base_ee, B_i = T_camera_tag,
@@ -716,6 +849,8 @@ def solve_eye_to_hand(cv2, samples):
         methods.append(("LI", cv2.CALIB_ROBOT_WORLD_HAND_EYE_LI))
     if not methods:
         methods = [("default", None)]
+    if not hasattr(cv2, "calibrateRobotWorldHandEye"):
+        methods = []
 
     candidates = []
     for method_name, method in methods:
@@ -745,7 +880,8 @@ def solve_eye_to_hand(cv2, samples):
             T_ee_tag = invert_transform(T_tag_ee)
             metrics = calibration_residuals(samples, T_base_camera, T_ee_tag)
             score = metrics["translation_rms_m"] + 0.05 * metrics["rotation_rms_rad"]
-            candidates.append((score, method_name, T_base_camera, T_ee_tag, metrics))
+            if math.isfinite(score):
+                candidates.append((score, method_name, T_base_camera, T_ee_tag, metrics))
         except cv2.error as exc:
             print(f"[solver] {method_name} failed: {exc}", file=sys.stderr)
 
@@ -781,17 +917,15 @@ def solve_eye_to_hand(cv2, samples):
                 T_ee_tag = average_transforms(T_ee_tag_list)
                 metrics = calibration_residuals(samples, T_base_camera, T_ee_tag)
                 score = metrics["translation_rms_m"] + 0.05 * metrics["rotation_rms_rad"]
-                candidates.append((score, name + "_HANDEYE_FALLBACK", T_base_camera, T_ee_tag, metrics))
+                if math.isfinite(score):
+                    candidates.append((score, name + "_HANDEYE_FALLBACK", T_base_camera, T_ee_tag, metrics))
             except cv2.error as exc:
                 print(f"[solver] fallback {name} failed: {exc}", file=sys.stderr)
 
     if not candidates:
         raise RuntimeError("OpenCV 的 robot-world/hand-eye 求解失败")
     candidates.sort(key=lambda item: item[0])
-    _score, method_name, T_base_camera, T_ee_tag, metrics = candidates[0]
-    return T_base_camera, T_ee_tag, method_name, metrics, [
-        {"method": name, **m} for _s, name, _x, _y, m in candidates
-    ]
+    return candidates
 
 
 def calibration_residuals(samples, T_base_camera, T_ee_tag):
@@ -871,9 +1005,7 @@ def write_outputs(args, samples, T_base_camera, T_ee_tag, method_name,
         "convention": "p_base = T_base_camera @ p_camera",
         "T_base_camera": T_base_camera.tolist(),
         "T_ee_tag": T_ee_tag.tolist(),
-        "tag_id": int(tag_id),
-        "tag_family": "36h11",
-        "tag_size_m": float(args.tag_size),
+        "independent_validation_passed": False,
         "robot_can": args.can,
         "robot_side": args.side,
         "tcp_offset_m": list(args.tcp),
@@ -883,6 +1015,13 @@ def write_outputs(args, samples, T_base_camera, T_ee_tag, method_name,
         "solver_comparison": solver_metrics,
         "num_samples": len(samples),
     }
+    if args.target == "charuco":
+        payload["target"] = charuco_board.geometry(args.square_mm)
+        if "global_reprojection" in metrics:
+            payload["global_reprojection"] = metrics["global_reprojection"]
+            payload["residuals"] = {k: v for k, v in metrics.items() if k != "global_reprojection"}
+    else:
+        payload.update(tag_id=int(tag_id), tag_family="36h11", tag_size_m=float(args.tag_size))
     (args.output_dir / "calibration.json").write_text(
         json.dumps(payload, indent=2), encoding="utf-8"
     )
@@ -890,6 +1029,10 @@ def write_outputs(args, samples, T_base_camera, T_ee_tag, method_name,
     for i, sample in enumerate(samples):
         raw.append({
             "sample": i,
+            **({"stillness": sample["stillness"]} if "stillness" in sample else {}),
+            **({"joint_angles_rad": sample["joint_angles_rad"]} if "joint_angles_rad" in sample else {}),
+            **({"charuco_frames": sample["charuco_frames"]} if "charuco_frames" in sample else {}),
+            **({"target": payload["target"]} if "target" in payload else {}),
             "label": sample["label"],
             "T_base_ee": sample["T_base_ee"].tolist(),
             "T_camera_tag": sample["T_camera_tag"].tolist(),
@@ -903,7 +1046,7 @@ def write_outputs(args, samples, T_base_camera, T_ee_tag, method_name,
     )
     print("\n[calibration] T_base_camera (Camera -> Robot Base):")
     print(np.array2string(T_base_camera, precision=8, suppress_small=True))
-    print("\n[calibration] T_ee_tag (AprilTag -> EE):")
+    print("\n[calibration] T_ee_tag (target -> EE):")
     print(np.array2string(T_ee_tag, precision=8, suppress_small=True))
     print(f"\n[calibration] solver={method_name}, samples={len(samples)}")
     print(
@@ -1072,7 +1215,7 @@ def move_checked_joints(arm, target, solution, args, label):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="Use a moving AprilTag on the robot hand to calibrate the fixed Head Camera."
+        description="Use a moving ChArUco board or AprilTag on the robot hand to calibrate the fixed Head Camera."
     )
     parser.add_argument("--serial", required=True, help="Orbbec Gemini serial number")
     parser.add_argument("--camera-name", default="gemini")
@@ -1082,7 +1225,7 @@ def parse_args(argv=None):
     parser.add_argument("--no-launch-driver", action="store_true")
     parser.add_argument("--no-preview", action="store_true")
     parser.add_argument("--no-rgb-denoise", action="store_true",
-                        help="Use unfiltered RGB for AprilTag detection and preview")
+                        help="Use unfiltered RGB for target detection and preview")
     parser.add_argument("--can", default="can_right_arm")
     parser.add_argument("--side", choices=("left", "right"), default="right")
     parser.add_argument("--tcp", nargs=3, type=float, default=[0.0, 0.0, 0.0],
@@ -1093,6 +1236,8 @@ def parse_args(argv=None):
                         help="Move to this starting TCP pose, then continue full calibration (unless --initial-pose-only); URDF base, m/rad")
     parser.add_argument("--initial-pose-only", action="store_true",
                         help="Preposition then show RGB-D without tag detection/calibration; requires --initial-pose")
+    charuco_board.add_options(parser)
+    stillness.add_arguments(parser)
     parser.add_argument("--tag-id", type=int, default=None,
                         help="AprilTag ID; if omitted, first detected tag is selected")
     parser.add_argument("--tag-size", type=float, default=None,
@@ -1110,16 +1255,20 @@ def parse_args(argv=None):
     parser.add_argument("--settle-timeout", type=float, default=4.0)
     parser.add_argument("--position-tolerance", type=float, default=0.006, help="Maximum target position error; stop motion on excess, m")
     parser.add_argument("--rotation-tolerance", type=float, default=0.05, help="Maximum target orientation error; stop motion on excess, rad")
-    parser.add_argument("--frames-per-pose", type=int, default=5)
+    parser.add_argument("--frames-per-pose", type=int, default=15)
     parser.add_argument("--capture-timeout", type=float, default=10.0)
     parser.add_argument("--max-reprojection-error", type=float, default=2.5)
     parser.add_argument("--min-samples", type=int, default=10)
-    parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parents[1] / "camera_calibration")
+    parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--check-only", action="store_true",
                         help="No enable/motion; with --initial-pose check only its IK (no camera/visibility check)")
     parser.add_argument("--preview-only", action="store_true",
-                        help="Show RGB and registered depth only; do not detect tags or connect to the arm")
+                        help="Show RGB and registered depth without arm access; --target charuco overlays corners")
     args = parser.parse_args(argv)
+    charuco_board.configure(parser, args, manual=False)
+    stillness.validate(parser, args)
+    if args.output_dir is None:
+        args.output_dir = DATA_DIR
     if not args.serial.strip():
         parser.error("--serial 不能为空")
     if min(args.width, args.height, args.fps, args.frames_per_pose, args.min_samples) <= 0:
@@ -1139,7 +1288,7 @@ def parse_args(argv=None):
         numeric.append(args.tag_size)
     if not all(math.isfinite(v) for v in numeric):
         parser.error("位姿、尺寸、速度、容差和超时参数必须为有限数值（不接受 NaN/Inf）")
-    if (not args.preview_only and not args.initial_pose_only and
+    if (args.target == "apriltag" and not args.preview_only and not args.initial_pose_only and
             (args.tag_size is None or args.tag_size <= 0)):
         parser.error("标定时必须提供正数 --tag-size")
     if args.preview_only and args.no_preview:
@@ -1186,7 +1335,7 @@ def run(args):
     if not args.initial_pose_only and not (args.initial_pose and args.check_only):
         if not hasattr(cv2, "calibrateRobotWorldHandEye") and not hasattr(cv2, "calibrateHandEye"):
             raise RuntimeError("当前 OpenCV 缺少 robot-world/hand-eye 求解接口，请升级 OpenCV。")
-        detect_fn = make_apriltag_detector(cv2)
+        detect_fn = make_target_detector(cv2, args)
 
     camera = None
     arm = None
@@ -1216,7 +1365,9 @@ def run(args):
         print("[robot] current TCP:", [round(v, 5) for v in pose_values(current_pose)])
         print("[robot] current joints:", [round(float(v), 4) for v in current_angles])
         print("[setup] 确认 Head 在整个标定期间保持固定角度。")
-        print("[setup] AprilTag 必须贴在 O6 手掌背面等刚性、不活动的位置。")
+        print("[setup] 标定板必须贴在 O6 手掌背面等刚性、不活动的位置。")
+        if args.target == "charuco":
+            print(f"[setup] ChArUco {charuco_board.geometry(args.square_mm)}")
         if args.tag_size is not None:
             print(f"[setup] Tag 黑色方框边长={args.tag_size * 1000:.1f} mm。请核对实际尺寸。")
         print(f"[robot] limits: velocity={args.velocity:.3f} rad/s, "
@@ -1228,7 +1379,7 @@ def run(args):
             plan_initial_pose(arm, target, args)
             if args.check_only:
                 print("[check-only] 仅完成初始位姿 IK 预检；没有使能或运动。"
-                      "未验证目标处 Tag 可见性，也未预检后续标定轨迹。")
+                      "未验证目标处 标定板可见性，也未预检后续标定轨迹。")
                 return 0
             print("\n即将低速分段预定位，随后自动采集并执行已通过 IK 预检的标定路点。")
             print("请确认整个预定位和标定运动范围无人员、障碍物及线缆风险；无碰撞检测，TCP 路径不保证直线；急停必须可触达。")
@@ -1255,7 +1406,7 @@ def run(args):
         initial_pose_before = arm.get_pose()
         try:
             initial_capture, selected_tag_id = capture_tag_pose(
-                camera, cv2, detect_fn, args, "initial", args.tag_id, 0
+                camera, cv2, detect_fn, args, "initial", args.tag_id, 0, arm=arm
             )
         except KeyboardInterrupt:
             if not enabled:
@@ -1280,16 +1431,16 @@ def run(args):
             initial_pose_before = arm.get_pose()
             try:
                 initial_capture, selected_tag_id = capture_tag_pose(
-                    camera, cv2, detect_fn, args, "initial", args.tag_id, 0
+                    camera, cv2, detect_fn, args, "initial", args.tag_id, 0, arm=arm
                 )
             except KeyboardInterrupt:
                 print("[tag] 检测已中断；机械臂继续保持当前位置。", flush=True)
                 initial_capture, selected_tag_id = None, args.tag_id
         if initial_capture is None:
             raise RuntimeError(
-                "当前姿态无法稳定检测 AprilTag，未开始标定采样运动。"
+                "当前姿态无法稳定检测标定板，未开始标定采样运动。"
                 "机械臂未使能或当前未启用预定位保持。"
-                "请检查 Tag 可见性、家族、尺寸、清晰度和光照。"
+                "请检查 标定板可见性、家族、尺寸、清晰度和光照。"
             )
         initial_pose_after = arm.get_pose()
         initial_drift_pos, initial_drift_rot = goto._pose_errors(
@@ -1297,20 +1448,12 @@ def run(args):
         )
         if initial_drift_pos > 0.0015 or initial_drift_rot > math.radians(0.5):
             raise RuntimeError("初始图像采集期间机械臂发生移动；请重新运行标定。")
-        samples = [{
-            "label": "initial",
-            "T_base_ee": pose_to_matrix(initial_pose_after),
-            "T_camera_tag": initial_capture["T_camera_tag"],
-            "reprojection_error_px_median": initial_capture["reprojection_error_px_median"],
-            "frames_used": initial_capture["frames_used"],
-            "camera_metadata": initial_capture["camera_metadata"],
-            "rgb": initial_capture["rgb"],
-        }]
+        samples = [dict(initial_capture, label="initial", T_base_ee=pose_to_matrix(initial_pose_after))]
         camera_metadata = initial_capture["camera_metadata"]
         current_pose = initial_pose_after
         current_angles = list(arm.get_angles())
         if selected_tag_id is None:
-            raise RuntimeError("未能确定 AprilTag ID")
+            raise RuntimeError("未能确定标定目标")
 
         targets = generate_waypoints(
             Pose, current_pose, args.translation_step, args.rotation_step_deg
@@ -1362,7 +1505,7 @@ def run(args):
                 "可以减小 --translation-step / --rotation-step-deg，或调整机械臂当前姿态。"
             )
         print(
-            f"[calibration] 起始姿态 Tag 已采集；完整外参求解还需要移动采集 "
+            f"[calibration] 起始姿态标定板 已采集；完整外参求解还需要移动采集 "
             f"{len(planned)} 个姿态（总计至少 {len(planned) + 1} 组样本）。"
         )
         if args.check_only:
@@ -1372,7 +1515,7 @@ def run(args):
         if not motion_confirmed:
             print("\n即将执行 IK 预检通过的自动标定运动。请确认：")
             print("  1) 机械臂工作空间无人员、障碍物和线缆缠绕风险；")
-            print("  2) AprilTag 清晰可见且固定牢靠；")
+            print("  2) 标定板清晰可见且固定牢靠；")
             print("  3) Head 在整个采集期间保持固定角度；")
             print("  4) 所有已显示的标定路点及路径均无碰撞风险；急停可触达。")
             answer = input("确认后输入一次 MOVE 开始（其他输入均取消）：").strip()
@@ -1408,7 +1551,7 @@ def run(args):
             actual_before = move_checked_joints(arm, target, solution, args, label)
 
             capture, selected_tag_id = capture_tag_pose(
-                camera, cv2, detect_fn, args, label, selected_tag_id, index
+                camera, cv2, detect_fn, args, label, selected_tag_id, index, arm=arm
             )
             if capture is None:
                 continue
@@ -1423,15 +1566,7 @@ def run(args):
                 continue
 
             T_base_ee = pose_to_matrix(actual_after)
-            samples.append({
-                "label": label,
-                "T_base_ee": T_base_ee,
-                "T_camera_tag": capture["T_camera_tag"],
-                "reprojection_error_px_median": capture["reprojection_error_px_median"],
-                "frames_used": capture["frames_used"],
-                "camera_metadata": capture["camera_metadata"],
-                "rgb": capture["rgb"],
-            })
+            samples.append(dict(capture, label=label, T_base_ee=T_base_ee))
             print(
                 f"[capture] accepted {label}: total samples={len(samples)}, "
                 f"PnP median reprojection={capture['reprojection_error_px_median']:.2f}px",
@@ -1441,7 +1576,7 @@ def run(args):
         if len(samples) < args.min_samples:
             raise RuntimeError(
                 f"有效样本只有 {len(samples)} 组，少于 {args.min_samples}。"
-                "未输出外参。请检查 Tag 可见性、减小运动幅度或增加采集姿态。"
+                "未输出外参。请检查 标定板可见性、减小运动幅度或增加采集姿态。"
             )
 
         singular_values, max_rotation_deg = check_rotation_excitation(samples)
@@ -1458,11 +1593,11 @@ def run(args):
             raise RuntimeError(
                 f"机器人旋转激励不足：采集姿态之间的最大转角为 {max_rotation_deg:.2f} deg（至少 15 deg），"
                 f"第二方向激励为 {math.degrees(singular_values[1]):.2f} deg（至少 8 deg）。"
-                "请核对旋转路点是否因 IK、关节步长或 Tag 漏检被跳过。"
+                "请核对旋转路点是否因 IK、关节步长或 标定板漏检被跳过。"
             )
 
         T_base_camera, T_ee_tag, method_name, metrics, solver_metrics = (
-            solve_eye_to_hand(cv2, samples)
+            solve_eye_to_hand(cv2, samples, weighting=args.weighting)
         )
         write_outputs(
             args, samples, T_base_camera, T_ee_tag, method_name,
@@ -1470,7 +1605,7 @@ def run(args):
         )
         if metrics["translation_rms_m"] > 0.02 or metrics["rotation_rms_rad"] > math.radians(5):
             print(
-                "[warning] 标定残差偏大。请检查 Tag 尺寸、固定刚性、相机内参、机器人 FK 和运动激励；"
+                "[warning] 标定残差偏大。请检查 标定板尺寸、固定刚性、相机内参、机器人 FK 和运动激励；"
                 "当前结果已保存，但建议不要直接用于精细抓取。",
                 file=sys.stderr,
             )
@@ -1517,6 +1652,10 @@ def main(argv=None):
         return 1
 
 
-if __name__ == "__main__":
+def cli():
     with runlog.session('calibrate_eye_to_hand'):
         raise SystemExit(main())
+
+
+if __name__ == "__main__":
+    cli()

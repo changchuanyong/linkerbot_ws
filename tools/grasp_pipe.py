@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from calibration import calibration_acceptance
 import foundationpose_grasp
 import goto_pose as goto
 import grasp_camera
@@ -308,6 +309,9 @@ def run_conveyor_speed_measurement(args):
 
 
 def run(args):
+    if args.execute:
+        calibration_acceptance.require_execution(
+            json.loads(args.calibration.read_text(encoding="utf-8")), args)
     # Resolve user-provided paths before starting ROS/camera processes. This
     # also keeps old dn110mm-U009_grasp_library/... command lines working.
     args.library = planner.resolve_grasp_data_path(args.library, "library")
@@ -319,6 +323,9 @@ def run(args):
 
 
 def run_grasp(args):
+    calibration = json.loads(args.calibration.read_text(encoding="utf-8"))
+    if args.execute:
+        calibration_acceptance.require_execution(calibration, args)
     runlog.event(
         "config",
         side=args.side,
@@ -345,18 +352,8 @@ def run_grasp(args):
         )
     if not args.execute:
         print("[SAFETY] dry-run：只做识别和 IK，不使能、不运动。真机需显式 --execute。")
-    calibration = json.loads(args.calibration.read_text(encoding="utf-8"))
     if calibration.get("independent_validation_passed") is not True:
-        # This metadata is not currently emitted by calibrate_eye_to_hand.py.
-        # Do not make its absence a permanent execution gate: use the existing
-        # T_base_camera transform, while clearly warning that robot-frame targets
-        # inherit its calibration error. Hardware motion still requires --execute
-        # and the operator's in-process safety confirmations below.
-        print(
-            "[warning] 标定文件没有 independent_validation_passed=true；仍使用当前 T_base_camera。"
-            "机器人坐标目标可能有偏差，请确认抓取区域、路径间隙并准备急停。",
-            flush=True,
-        )
+        print("[warning] 外参未独立验收，仅用于只读预览和规划。", flush=True)
     residuals = calibration.get("residuals", {})
     if residuals:
         trans_rms = residuals.get("translation_rms_m")
@@ -367,7 +364,7 @@ def run_grasp(args):
             print(f"[calibration] saved residual RMS: translation={trans_text}, rotation={rot_text}", flush=True)
     if calibration.get("camera", {}).get("frame_id") != args.camera_frame:
         raise RuntimeError("相机 frame 与标定文件不一致")
-    T_base_camera = planner.load_transform(args.calibration, "T_base_camera")
+    T_base_camera = calibration_acceptance.rigid(calibration["T_base_camera"])
     library = json.loads(args.library.read_text(encoding="utf-8"))
     object_data = json.loads(args.object.read_text(encoding="utf-8"))
     if library.get("hand_side") != args.side:

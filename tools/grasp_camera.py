@@ -8,6 +8,7 @@ import time
 from types import SimpleNamespace
 
 import camera_view
+from calibration.calibration_acceptance import verify_camera
 
 
 def prepare_environment():
@@ -87,6 +88,8 @@ def session(args):
                 width=args.width, height=args.height, fps=args.fps), log=log)
             print(f"[camera] driver log={log_path}; ROS_DOMAIN_ID={os.environ.get('ROS_DOMAIN_ID', '0')}", flush=True)
         wait_for_driver(node, driver, namespace, args.camera_startup_timeout, log_path)
+        if getattr(args, "execute", False):
+            verify_camera(node, namespace, args.serial)
         node.destroy_node()
         node = None
         context.try_shutdown()

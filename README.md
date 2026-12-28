@@ -7,11 +7,14 @@ A7 + O6 管件抓取工作区。视觉推理与机械臂控制部署在同一台
 | 任务 | 入口 | 设备与动作 |
 | --- | --- | --- |
 | 离线查看参数 | `python tools/grasp_pipe.py --help` | 不启动相机或机器人 |
+| 头部相机外参标定 | [标定工具](tools/calibration/) · [ChArUco 操作手册](docs/charuco-calibration.md) · [A4 打印页](output/pdf/charuco-5x5-25mm-a4.pdf) | 预览只连相机，手动采集只读 A7 反馈 |
 | U009 视觉识别 | [vision/README.md](vision/README.md) | 独立视觉推理，实时模式使用相机 |
 | 单帧识别和 IK | [tools/plan_pipe_grasp.py](tools/plan_pipe_grasp.py) | 使用相机和 A7，只读规划 |
 | 仅测传送带速度 | `tools/grasp_pipe.py --perception rgbd-fast --measure-conveyor-speed` | 使用相机和标定，不连接 A7/O6 |
 | 左臂动态抓取预检 | [tools/grasp_pipe.py](tools/grasp_pipe.py) | 默认不运动，仍读取 A7/O6、相机、标定和轨迹 CSV |
 | ROS 2 位姿桥与固定工位抓取 | [src/pipe_sorting](src/pipe_sorting/README.md) | 独立流程，使用自己的配置和执行条件 |
+
+**外参验收**　管件抓取的 `--execute` 需要[两层九点物理验收](docs/charuco-calibration.md#8-两层九点物理验收)生成的外参文件。未验收时仍可做只读预检。
 
 **真机提示**　[启动脚本](scripts/start_grasp_execute.sh)和[预览保存脚本](tools/run_grasp_execute.py)均内置 `--execute`。首次确认后，机械臂会先回放轨迹，再检测管件。请勿用这两个脚本做只读检查。接口、默认值及阶段确认见 [Spark 抓取说明](tools/README.spark.md#真机管件抓取自动命令-o6-闭合)。
 
@@ -19,7 +22,8 @@ A7 + O6 管件抓取工作区。视觉推理与机械臂控制部署在同一台
 
 ```text
 linkerbot_ws/
-├── tools/                   抓取主程序、标定、回放、A7 与 O6 调试
+├── tools/                   抓取主程序、回放、A7 与 O6 调试
+│   └── calibration/         眼在手外标定、稳定性分析、物理验收
 ├── vision/                  工作区内置 FoundationPose 工程与 U009 坐标配置
 ├── conveyor_grasp_bundle/   DN110 抓取库、几何拟合与传送带仿真脚本
 ├── guiji/                   管件碰撞网格及验证数据

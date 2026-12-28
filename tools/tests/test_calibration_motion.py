@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import calibrate_eye_to_hand as calibration
+from calibration import calibrate_eye_to_hand as calibration
 
 
 def pose(values=(0, 0, 0, 0, 0, 0)):

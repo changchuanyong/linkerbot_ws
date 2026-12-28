@@ -113,7 +113,7 @@ ip -br link show | grep can
 
 source /opt/ros/jazzy/setup.bash
 source "$PWD/vision/foundationpose/install/local_setup.bash"
-"$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibrate_eye_to_hand.py --serial CP2C5630002S --tag-size 0.040 --can can0 --side right --check-only
+"$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibration/calibrate_eye_to_hand.py --serial CP2C5630002S --tag-size 0.040 --can can0 --side right --check-only
 
 ## FoundationPose 管件视觉识别
 
@@ -128,15 +128,17 @@ bash scripts/run_foundationpose.sh --frames 0
 
 ## 相机 RGB-D 预览与眼在手外标定
 
+**用 ChArUco 板时请直接看 [操作手册](../docs/charuco-calibration.md)。** 下方保留纯 RGB-D 预览与旧 AprilTag 自动运动示例。
+
 FoundationPose 正在运行并已启动 `/gemini` 相机驱动时，可只预览收到的 RGB 与对齐深度（并排显示；按 `q` / `Esc` 退出；不连接或移动机械臂，也不做 AprilTag 检测）：
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 source "$PWD/vision/foundationpose/install/local_setup.bash"
-"$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibrate_eye_to_hand.py --serial CP2C5630002S --no-launch-driver --preview-only
+"$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibration/calibrate_eye_to_hand.py --serial CP2C5630002S --no-launch-driver --preview-only
 ```
 
-要开始标定，去掉 `--preview-only`，增加实际测量的 Tag 黑色方框边长 `--tag-size`、CAN 和臂侧参数。标定窗口同样并排显示 RGB 与注册到 RGB 坐标系的深度图；深度色标固定为 0–2 m。
+要使用 AprilTag 自动运动标定，去掉 `--preview-only`，增加实际测量的 Tag 黑色方框边长 `--tag-size`、CAN 和臂侧参数。标定窗口同样并排显示 RGB 与注册到 RGB 坐标系的深度图；深度色标固定为 0–2 m。
 
 ### 低速调整初始 TCP，让 Tag 进入视野
 
@@ -149,7 +151,7 @@ source "$PWD/vision/foundationpose/install/local_setup.bash"
 
    ```bash
    read -r -a START_POSE -p '输入初始 TCP 的 x y z rx ry rz（米/弧度）: '
-   "$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibrate_eye_to_hand.py --serial CP2C5630002S --can can1 --side left --initial-pose "${START_POSE[@]}" --initial-pose-only --check-only
+   "$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibration/calibrate_eye_to_hand.py --serial CP2C5630002S --can can1 --side left --initial-pose "${START_POSE[@]}" --initial-pose-only --check-only
 
   
    ```
@@ -159,7 +161,7 @@ source "$PWD/vision/foundationpose/install/local_setup.bash"
 3. 预检通过且人工确认路径安全后，在同一终端去掉 `--check-only`，低速预定位并显示 RGB-D：
 
    ```bash
-   "$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibrate_eye_to_hand.py --serial CP2C5630002S --no-launch-driver --can can1 --side left --initial-pose "${START_POSE[@]}" --initial-pose-only
+   "$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibration/calibrate_eye_to_hand.py --serial CP2C5630002S --no-launch-driver --can can1 --side left --initial-pose "${START_POSE[@]}" --initial-pose-only
    ```
 
    输入 `MOVE` 才会使能、运动；会按最新反馈重新解 IK。到位后显示 RGB-D，不做 AprilTag 检测、不做标定，按 `q` / `Esc` 退出。如果 Tag 仍不在画面中，请调整更近的小幅目标后重复预检，而不是盲目加大关节位移上限。退出会失能，**事先做好机械支撑，防止手臂下落**。
@@ -167,7 +169,7 @@ source "$PWD/vision/foundationpose/install/local_setup.bash"
 4. 确定合适初始目标后，可在一次进程中先预定位、保持使能，再采集标定样本（Tag 尺寸务必实测）。你提供的左臂可见姿态为 `(0.3315, 0.0677, -0.1675, -2.2264, -1.1135, -2.2493)`；若确认该 TCP 配置和 Tag 黑框实测尺寸为 38 mm，可直接运行：
 
    ```bash
-   "$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibrate_eye_to_hand.py --serial CP2C5630002S --no-launch-driver --can can1 --side left --initial-pose 0.3315 0.0677 -0.1675 -2.2264 -1.1135 -2.2493 --tag-size 0.038
+   "$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibration/calibrate_eye_to_hand.py --serial CP2C5630002S --no-launch-driver --can can1 --side left --initial-pose 0.3315 0.0677 -0.1675 -2.2264 -1.1135 -2.2493 --tag-size 0.038
    ```
 
    完整标定命令会先到初始位姿、检测起始 Tag，再预检周围采样姿态。预定位前输入一次 `MOVE`。采样目标的默认平移步长为 25 mm，单轴旋转步长为 18°，并受 IK 和关节步长约束。预检会打印可达目标的预计旋转跨度；求解前用实际采集姿态重新计算任意两组之间的最大转角和第二方向激励，分别要求至少 15° 和 8°，附带 `--initial-pose-only` 时仅预定位并预览。
@@ -219,7 +221,7 @@ FoundationPose 的 U009 原始姿态可能出现绕目标坐标系 Y 轴 180° �
 | `scripts/start_grasp_execute.sh` | **内置 `--execute`**，选择 `rgbd-fast`、左臂 can1、左手 can2、+Y 拦截、预览，速度 0.3 rad/s，加速度 2 rad/s²。 |
 | `tools/run_grasp_execute.py` | **无参数运行即请求真机执行**。使用工作区 `camera_calibration/calibration.json`，保存预览至 `camera_captures/` 并模拟按 q。到预览时机械臂可能已移动。仅保留作现场调试。 |
 
-1. **预检**　直接运行 `grasp_pipe.py` 仍会启动或复用相机、连接 A7/O6 并检查轨迹。默认使用 `Log/` 中最新修改的 `left_arm_drag_state_*.csv`，也可用 `--start-state-csv` 指定。dry-run 假定机械臂已在 CSV 末端，使用该关节状态求解 IK。外参缺少 `independent_validation_passed=true` 会警告，程序仍会使用该外参。
+1. **预检**　直接运行 `grasp_pipe.py` 仍会启动或复用相机、连接 A7/O6 并检查轨迹。默认使用 `Log/` 中最新修改的 `left_arm_drag_state_*.csv`，也可用 `--start-state-csv` 指定。dry-run 假定机械臂已在 CSV 末端，使用该关节状态求解 IK。未验收外参可供只读规划。执行模式要求 [物理验收通过的文件](../docs/charuco-calibration.md#8-两层九点物理验收)，手工修改布尔值无法通过检查。
 2. **回放**　执行模式首次在终端确认后即使能，接入 CSV 最近采样点，正向回放到末端，随后开始目标检测。预览中的取消无法撤销回放。
 3. **选姿**　默认首轮选 10 个不同姿态的候选，允许失败后扩大搜索。找到首个完整的预抓、抓取、抬升 IK 解就停止。`--candidate-limit 0` 从全库开始，`--ik-search-all` 关闭提前返回，此时 `--ik-shortlist-size` 限制参与最终排序的成功解数，默认 8。
 4. **接近与夹持**　预览确认后前往预抓位。CSV 回放与到预抓位使用分段 `move_j`，直接入口默认 0.08 rad/s、1 rad/s²、每步上限 0.20 rad。接近与抬升使用 `move_l`。IK 不检查路径碰撞，现场须监护并能立即急停。
@@ -239,27 +241,18 @@ FoundationPose 的 U009 原始姿态可能出现绕目标坐标系 Y 轴 180° �
 # 先只做识别和 IK 预检，不动机器人
 "$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/grasp_pipe.py --can can1 --side left
 
-# 真机执行会使用当前标定外参；请先检查警告/残差、确认路径间隙并确保急停可触达
+# 真机执行前须通过物理验收，确认路径间隙并确保急停可触达
 "$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/grasp_pipe.py --can can1 --side left --execute
 ```
 
 ## 手动拖拽采集眼在手外标定
 
-`calibrate_eye_to_hand_manual.py` 只读机器人关节反馈，不会切换拖拽模式、使能/失能或发送运动。请先按机器人认可的流程进入拖拽/示教模式。手动拖动并停稳后脚本会自动采一组（Tag 有效且无歧义的 PnP 检测帧累计足够、机械臂关节位置稳定）；两个相差明显的 PnP 姿态解若重投影误差过于接近，该帧会显示歧义提示并跳过；调整 Tag 角度/距离后继续。采够 12 个不同姿态后自动求解。尽量覆盖不同位置和多个旋转轴。输出默认保存在 `camera_calibration/manual_ambiguity_checked/`，不会覆盖正在使用的 `camera_calibration/calibration.json`。检查闭环残差及激励后，再由操作者决定是否替换正式标定。
+按 [ChArUco 操作手册](../docs/charuco-calibration.md) 完成打印、环境检查、预览、拖动采集和第二批姿态复核。配套 [A4 打印页](../output/pdf/charuco-5x5-25mm-a4.pdf) 为 5×5 格，格边 25 mm。请按实际大小打印。
 
-```bash
-source /opt/ros/jazzy/setup.bash
-source "$PWD/vision/foundationpose/install/local_setup.bash"
-"$PWD/.venvs/linkerbot-arm-jazzy/bin/python" tools/calibrate_eye_to_hand_manual.py \
-  --serial CP2C5630002S --tag-id 0 --tag-size 0.038 \
-  --can can1 --side left --samples 12
-```
-
-默认自动采集 12 个不同且静止的姿态并求解。要手动控制采集，在命令末尾加 `--manual-capture`。每次摆好并托稳机械臂后，聚焦 RGB-D 窗口，按 **空格** 或 **Enter** 开始采一组。按键后继续保持姿态，直到终端打印 `[sample]`。超时后可重新按键，默认等待 8 秒（可用 `--capture-timeout` 调整）。采够后自动求解并把结果写入输出目录。两种模式均可用 `q`、`Esc` 或 Ctrl-C 中止。
-
-RGB 预览和 AprilTag 检测默认使用 3×3 单帧高斯低通（σ = 0.65 像素），标定样本保留原始 RGB。加 `--no-rgb-denoise` 可直接使用原始画面检测和预览。
-
-相机已由其他进程启动时加 `--no-launch-driver`。请让标定脚本独占该机械臂 CAN 接口。
+- 只看角点时，给 `tools/calibration/calibrate_eye_to_hand.py` 同时传入 `--preview-only --target charuco`。
+- 拖动标定使用 `tools/calibration/calibrate_eye_to_hand_manual.py`，默认 ChArUco，采集 40 个位姿后做全局非线性重投影优化。另采 8 个新姿态用于比较初值和最终解。加 `--manual-capture` 后按空格或 Enter 采一组，不加则停稳自动记录。两种方式都只读关节反馈。
+- ChArUco 的手动和自动运动脚本默认分别写到 `camera_calibration/manual_charuco/` 和 `camera_calibration/auto_charuco/`。手册为每轮指定独立的 `--output-dir`，保留历史结果。
+- 旧 AprilTag 36h11 手动流程可继续传入 `--tag-id 0 --tag-size 0.038`（仅限实测黑框边长 38 mm），默认写到 `camera_calibration/manual_ambiguity_checked/`。
 
 ### 独立操作：左臂失能
 
