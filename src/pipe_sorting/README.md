@@ -47,17 +47,19 @@ cp -n src/pipe_sorting/config/pipe_sorting.example.yaml config/local/pipe_sortin
 
 视觉桥 `pipe_sorting.yaml` 需标定 `base_from_camera` 与 `target_from_tcp` 并设 `calibration_validated: true`，见[配置实机固定工位](#配置实机固定工位)。
 
-**2. 启动视觉与位姿桥（两个终端）**
+**2. 启动视觉**
 
-环境加载与命令见[在 Spark 上运行](#在-spark-上运行)：先 `bash scripts/run_foundationpose.sh --ros-pose-topic /fdpose/pose`，再起 `pose_bridge`。
+```bash
+bash scripts/run_foundationpose.sh --ros-pose-topic /fdpose/pose
+```
 
 **3. 预检（不运动）**
 
 ```bash
-"$A7_PY" -m pipe_sorting.grasp hardware --config config/local/grasp.json
+bash scripts/start_fixed_grasp.sh
 ```
 
-成功输出 `preflight_only`、目标位姿和规划摘要。确认日志里实际使用的规划器（默认 cuRobo，失败自动回退 SDK）：
+脚本自动加载环境、校验 profile 已核验、启动只读位姿桥并等待目标话题就绪，然后运行预检；退出时自动收掉桥。成功输出 `preflight_only`、目标位姿和规划摘要。桥日志在 `var/log/pose_bridge_*.log`。配置路径可用 `FIXED_GRASP_CONFIG` / `FIXED_BRIDGE_PARAMS` 覆盖。确认日志里实际使用的规划器（默认 cuRobo，失败自动回退 SDK）：
 
 ```bash
 grep -h '"planner"' var/log/runs/*/trajectories/*/plan.jsonl | tail -1
@@ -72,7 +74,7 @@ grep -rh planner_fallback var/log/runs/*/events-*.jsonl | tail -3
 **4. 执行（现场监护，急停在手边）**
 
 ```bash
-"$A7_PY" -m pipe_sorting.grasp hardware --config config/local/grasp.json --execute
+bash scripts/start_fixed_grasp.sh --execute
 ```
 
 执行前确认：右臂在已知起始姿态、PP 位置模式、驱动使能正常；退出其他占用 CAN 的程序；工作区无人、桌沿/夹具/另一条手臂无干涉。
@@ -127,6 +129,8 @@ cp -n src/pipe_sorting/config/grasp.example.json config/local/grasp.json
 完成核验后将 `stationary_fixture_validated` 设为 `true`。右臂须处于已知起始姿态，执行前由现场操作者检查驱动状态、确认 PP 位置模式并使能。抓取进程独占两路 CAN，退出其他驱动、探测脚本和控制程序。物理急停应在操作者手边。[安装固定 SDK 和核对接线](../../docs/spark-deployment.md)
 
 ## 在 Spark 上运行
+
+推荐直接用 `scripts/start_fixed_grasp.sh`（预检）或 `scripts/start_fixed_grasp.sh --execute`（执行），它自动完成环境加载、位姿桥启停和话题等待。以下为手动等价流程，用于调试或单独运行桥。
 
 从工作区根目录运行 `bash scripts/run_foundationpose.sh --ros-pose-topic /fdpose/pose` 启动内置视觉，先确认 `/fdpose/pose` 的光学帧、源时间戳及管件中心定义。桥与抓取程序使用同一 ROS 域和时钟，并在两个终端中各自加载下面的环境。
 
