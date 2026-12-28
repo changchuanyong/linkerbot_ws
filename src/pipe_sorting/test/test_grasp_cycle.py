@@ -30,6 +30,28 @@ class GraspCycleTests(unittest.TestCase):
         self.backend.lift.assert_not_called()
         self.backend.abort.assert_called_once_with()
 
+    def test_failed_target_refresh_inhibits_descent_and_closure(self):
+        self.backend.supports_target_correction = True
+        self.backend.correct_target = Mock()
+        self.observer.refresh_target.side_effect = RuntimeError("vision stale")
+        with self.assertRaises(CycleFailed) as exc:
+            run_cycle(self.backend, self.observer)
+        self.assertEqual(exc.exception.report["failed_stage"], "correct_descent_target")
+        self.backend.correct_target.assert_not_called()
+        self.backend.descend.assert_not_called()
+        self.backend.close_hand.assert_not_called()
+
+    def test_fresh_target_is_applied_before_descent(self):
+        self.backend.supports_target_correction = True
+        self.backend.correct_target = Mock(return_value={"target_sdk_pose": [0.1] * 6})
+        self.observer.refresh_target.return_value = {"target_sdk_pose": [0.1] * 6}
+        result = run_cycle(self.backend, self.observer)
+        self.backend.correct_target.assert_called_once_with([0.1] * 6)
+        self.assertLess(result["completed"].index("correct_descent_target"),
+                        result["completed"].index("descend"))
+        self.assertEqual(result["evidence"]["correct_descent_target"],
+                         {"target_sdk_pose": [0.1] * 6})
+
     def test_arm_and_hand_evidence_alone_cannot_pass_a_physical_pick(self):
         self.observer.verify_lift.side_effect = TimeoutError("target occluded")
         with self.assertRaises(CycleFailed) as exc:

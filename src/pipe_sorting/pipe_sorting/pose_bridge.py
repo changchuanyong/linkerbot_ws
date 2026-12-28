@@ -57,6 +57,8 @@ class PoseToArmBridge(Node):
             raise RuntimeError("expected_camera_frame must match fdpose's observed PoseStamped frame_id.")
         if not self._base_frame:
             raise RuntimeError("base_frame must be the A7 SDK's calibrated URDF base frame.")
+        if self._base_frame != "Base_Link":
+            raise RuntimeError("base_frame must be Base_Link to match grasp_observation")
         self._base_from_camera = validate_transform(
             self.get_parameter("base_from_camera").value, name="base_from_camera"
         )
@@ -244,9 +246,10 @@ class PoseToArmBridge(Node):
         return super().destroy_node()
 
 
-def main(args=None) -> None:
+def main(args=None) -> int:
     rclpy.init(args=args)
     node = None
+    exit_code = 0
     try:
         node = PoseToArmBridge()
         executor = MultiThreadedExecutor(num_threads=2)
@@ -254,12 +257,14 @@ def main(args=None) -> None:
         executor.spin()
     except (RuntimeError, ValueError) as error:
         print(f"pipe_sorting: {error}")
+        exit_code = 1
     finally:
         if node is not None:
             node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
+    return exit_code
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

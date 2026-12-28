@@ -40,6 +40,7 @@ class HardwareBackend:
     """Own both interfaces for a single cycle. Faults preserve support for a load."""
 
     requires_object_observation = True
+    supports_target_correction = True
 
     def __init__(self, config: dict, target, *, execute: bool):
         if not isinstance(config, Mapping) or type(execute) is not bool:
@@ -65,6 +66,7 @@ class HardwareBackend:
         if any(a >= b for a, b in zip(self.low, self.high)) or math.hypot(*offset) < 0.001:
             raise ValueError("invalid workspace or pregrasp offset")
         self.lift_height = _positive(config.get("lift_height_m"), 1, "lift_height_m")
+        self.pregrasp_offset = offset
         self.pregrasp = tuple(a + b for a, b in zip(self.target, offset)) + self.target[3:]
         self.lifted = (*self.target[:2], self.target[2] + self.lift_height, *self.target[3:])
         for pose in (self.target, self.pregrasp, self.lifted):
@@ -376,6 +378,32 @@ class HardwareBackend:
         self.arm.set_accelerations([self.acceleration] * 7)
         self._travel(self.routes["approach"])
         self._stage = "approached"
+
+    def correct_target(self, target):
+        """Replan from the stationary pregrasp waypoint to a fresh vision goal."""
+        self._stage_event("correct")
+        if self._stage != "approached" or self._aborted:
+            raise RuntimeError("target correction is only allowed at the pregrasp waypoint")
+        target = _vector(target, 6, "corrected target")
+        self._at_waypoint("approached", self.routes["approach"][-1])
+        pregrasp = tuple(a + b for a, b in zip(target[:3], self.pregrasp_offset)) + target[3:]
+        lifted = (*target[:2], target[2] + self.lift_height, *target[3:])
+        for pose in (target, pregrasp, lifted):
+            self._check_workspace(pose)
+
+        feedback = self._feedback()
+        current = self._waypoint([joint.angle for joint in feedback.joints])
+        if max(abs(joint.velocity) for joint in feedback.joints) > 0.1 or self.arm.is_moving():
+            raise RuntimeError("A7 must be stationary before correcting the target")
+        routes = {"approach": self._plan(current, pregrasp)}
+        routes["descend"] = self._plan(routes["approach"][-1], target)
+        routes["lift"] = self._plan(routes["descend"][-1], lifted)
+
+        self.target, self.pregrasp, self.lifted = target, pregrasp, lifted
+        self.routes = routes
+        self._travel(self.routes["approach"])
+        return {"target_sdk_pose": list(target),
+                "planned_waypoints": {name: len(path) for name, path in routes.items()}}
 
     def descend(self):
         self._stage_event("descend")

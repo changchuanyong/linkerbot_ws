@@ -99,6 +99,9 @@ class GraspRosTests(unittest.TestCase):
                     for actual, expected in zip(target, (.34, -.02, .67, 0., 0., 0.), strict=True):
                         self.assertAlmostEqual(actual, expected)
                     observer.check_target()
+                    refreshed = observer.refresh_target()
+                    for actual, expected in zip(refreshed["target_sdk_pose"], target, strict=True):
+                        self.assertAlmostEqual(actual, expected)
                     with self.assertRaises((RuntimeError, TimeoutError)):
                         observer.verify_lift()
                     height.value = .57

@@ -212,6 +212,19 @@ class GraspObserver:
             raise RuntimeError("pipe or candidate TCP moved since acquisition")
         return {"samples": len(window)}
 
+    def refresh_target(self):
+        """Return a fresh TCP goal if the stationary target stayed within tolerance."""
+        if self._baseline is None:
+            raise RuntimeError("acquire a stationary target first")
+        window = self._window(need_tcp=True)
+        if not all(self._consistent(self._baseline, item) for item in window):
+            raise RuntimeError("pipe or candidate TCP moved beyond correction tolerance")
+        tcp = window[-1].tcp
+        return {
+            "target_sdk_pose": tcp.xyz + quaternion_to_zyx_euler(tcp.xyzw),
+            "samples": len(window),
+        }
+
     def verify_lift(self):
         if self._baseline is None:
             raise RuntimeError("acquire a stationary target first")

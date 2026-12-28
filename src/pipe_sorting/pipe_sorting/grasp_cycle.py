@@ -18,7 +18,11 @@ def run_cycle(backend, observer=None):
         stages.append(("confirm_start_target", observer.check_target))
     stages.extend([("open_hand", backend.open_hand), ("approach", backend.approach)])
     if observer is not None:
-        stages.append(("confirm_descent_target", observer.check_target))
+        if getattr(backend, "supports_target_correction", False) is True:
+            stages.append(("correct_descent_target", lambda: backend.correct_target(
+                observer.refresh_target()["target_sdk_pose"])))
+        else:
+            stages.append(("confirm_descent_target", observer.check_target))
     stages.append(("descend", backend.descend))
     if observer is not None:
         stages.append(("confirm_closure_target", observer.check_target))
@@ -32,7 +36,8 @@ def run_cycle(backend, observer=None):
     for stage, action in stages:
         try:
             measurement = action()
-            if stage in ("verify_lift", "verify_object_lift", "verify_object_return"):
+            if stage in ("correct_descent_target", "verify_lift", "verify_object_lift",
+                         "verify_object_return"):
                 if not isinstance(measurement, dict) or not measurement:
                     raise RuntimeError("Verification returned no measurements")
                 evidence[stage] = measurement

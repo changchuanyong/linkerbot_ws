@@ -168,6 +168,30 @@ class HardwareGraspTests(unittest.TestCase):
         self.arm.set_velocities.assert_not_called()
         self.arm.emergency_stop.assert_not_called()
 
+    def test_stationary_target_correction_replans_from_measured_pregrasp(self):
+        backend = self.start()
+        backend.open_hand()
+        backend.approach()
+        corrected = (TARGET[0] + .002, TARGET[1], TARGET[2], *TARGET[3:])
+        report = backend.correct_target(corrected)
+        self.assertEqual(backend.target, corrected)
+        self.assertAlmostEqual(backend.pregrasp[0], corrected[0])
+        self.assertTrue(all(backend.routes.values()))
+        self.assertEqual(report["target_sdk_pose"], list(corrected))
+        backend.descend()
+        self.assertEqual(backend._stage, "at_target")
+
+    def test_invalid_stationary_correction_leaves_original_plan_intact(self):
+        backend = self.start()
+        backend.open_hand()
+        backend.approach()
+        original_target, original_routes = backend.target, backend.routes
+        with self.assertRaisesRegex(ValueError, "outside calibrated workspace"):
+            backend.correct_target((2., TARGET[1], TARGET[2], *TARGET[3:]))
+        self.assertEqual(backend.target, original_target)
+        self.assertIs(backend.routes, original_routes)
+        self.assertEqual(backend._stage, "approached")
+
     def test_side_must_be_explicit_and_match(self):
         with self.assertRaisesRegex(ValueError, "arm_side"):
             HardwareBackend({k: v for k, v in CONFIG.items() if k != "arm_side"}, TARGET, execute=False)
