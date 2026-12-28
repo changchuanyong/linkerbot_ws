@@ -13,12 +13,20 @@ class RGBDTimeout(RuntimeError):
 
 @dataclass
 class RGBDStream:
-    """K in RGB pixels; read_frame returns RGB8, aligned depth in meters, frame counter, timestamp ms."""
+    """Live RGB-D camera contract.
+
+    ``read_frame`` returns RGB8, aligned depth in meters, frame counter and
+    timestamp in milliseconds.  ``latest_color`` is an optional side channel
+    for display consumers.  It returns the newest RGB8 frame without consuming
+    the synchronized RGB-D stream.
+    """
 
     K: np.ndarray
     metadata: dict
     read_frame: Callable[[], tuple[np.ndarray, np.ndarray, int, float]]
     ros_stamp_ns: Callable[[], int] | None = None
+    latest_color: Callable[[int, float], tuple[np.ndarray, int, float] | None] | None = None
+    receive_age_samples: Callable[[], list] | None = None
 
 
 def rectify_maps(K, coefficients, size):

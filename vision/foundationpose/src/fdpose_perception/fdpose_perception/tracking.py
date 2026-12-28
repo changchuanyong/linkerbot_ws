@@ -179,7 +179,7 @@ class PosePipeline:
         check_period_s=0.25,
         target_name="dn110mm-U031",
         show_yolo_box=False,
-        detector_grace_s=1.2,
+        detector_grace_s=0.5,
     ):
         self.session = session
         self.detector = detector

@@ -76,6 +76,44 @@ class DetectorMotionFallbackTests(unittest.TestCase):
         self.assertEqual(detector.last_info["fallback_confidence"], 0.35)
         self.assertEqual(detector.last_info["initial_accepted_count"], 0)
 
+    def test_empty_primary_candidates_can_recover_with_lower_threshold(self):
+        detector = self.make_detector()
+        image = np.zeros((640, 640, 3), dtype=np.uint8)
+        raw = np.zeros((1, 12, 8400), dtype=np.float32)
+        raw[0, :4, 0] = [320, 320, 100, 100]
+        raw[0, 9, 0] = 0.40
+        detector.yolo = Mock()
+        detector.yolo.get_inputs.return_value = [SimpleNamespace(name="rgb")]
+        detector.yolo.run.return_value = [raw]
+        detector.classifier.predict = Mock(
+            return_value=np.array([[0, 0, 0, 0, 0, 8, 0, 0]], dtype=np.float32)
+        )
+        result = detector.predict(image)
+        self.assertIsNotNone(result)
+        self.assertEqual(detector.yolo.run.call_count, 2)
+        self.assertEqual(detector.last_info["initial_candidate_count"], 0)
+        self.assertEqual(detector.last_info["initial_accepted_count"], 0)
+        self.assertEqual(detector.last_info["accepted_count"], 1)
+        self.assertTrue(detector.last_info["fallback_used"])
+
+    def test_empty_primary_and_fallback_candidates_return_complete_diagnostics(self):
+        detector = self.make_detector()
+        image = np.zeros((640, 640, 3), dtype=np.uint8)
+        detector.yolo = Mock()
+        detector.yolo.get_inputs.return_value = [SimpleNamespace(name="rgb")]
+        detector.yolo.run.return_value = [np.zeros((1, 12, 8400), dtype=np.float32)]
+        detector.classifier.predict = Mock()
+        for confidence, reference in ((0.60, detector.reference_box), (0.35, None)):
+            with self.subTest(confidence=confidence):
+                detector.reference_box = reference
+                self.assertIsNone(detector.predict(image, confidence))
+                self.assertEqual(detector.last_info["candidate_count"], 0)
+                self.assertEqual(detector.last_info["accepted_count"], 0)
+                self.assertEqual(detector.last_info["classifier_ms"], 0.0)
+                if confidence == 0.60:
+                    self.assertEqual(detector.last_info["initial_accepted_count"], 0)
+        detector.classifier.predict.assert_not_called()
+
     def test_no_spatial_gate_does_not_repeat_a_clean_detection(self):
         detector = self.make_detector()
         detector.reference_box = None

@@ -25,7 +25,25 @@ YOLO 的类别只用于候选框排序和诊断，不会在 ConvNeXt 分类前�
 
 ## 2. Spark 部署目录
 
-从当前工作区根目录调用 `bash scripts/run_foundationpose.sh`，脚本使用 `vision/foundationpose/` 内的代码、配置和模型。下面的资源清单以视觉工程为根目录。解释器和 Orbbec 构建步骤见 [Spark 部署](../../../docs/spark-deployment.md#视觉验证)。
+实际部署代码位于：
+
+```text
+/home/zentek/robot_stack/sources/fdpose_yolo11m_convnext_pose_a48b537/
+```
+
+入口脚本：
+
+```text
+/home/zentek/robot_stack/sources/fdpose_yolo11m_convnext_pose_a48b537/scripts/run_spark_yolo11m_convnext_foundationpose.sh
+```
+
+在原有 YOLO Spark 应用目录中也放置了快捷入口：
+
+```text
+/home/zentek/robot_stack/apps/yolo11_spark_deploy/start_yolo11m_convnext_foundationpose.sh
+```
+
+该快捷入口只转调上面的 FoundationPose 串联程序，不会修改原有的 YOLO + ConvNeXt 启动脚本。
 
 ## 3. 主要模型与资源
 
@@ -47,19 +65,20 @@ YOLO 引擎和 ConvNeXt 引擎使用当前 Spark 上已经验证的 TensorRT FP1
 
 ## 4. 启动命令
 
-先确认 Gemini 相机没有被其他 ROS 2 会话占用，然后在 Spark 执行：
+启动器优先接入已运行的 Gemini 驱动；如果相机被非 ROS 程序占用，请先释放相机。在 Spark 执行：
 
 ```bash
-bash scripts/run_foundationpose.sh
+cd /home/zentek/robot_stack/apps/yolo11_spark_deploy
+./start_yolo11m_convnext_foundationpose.sh
 ```
 
 默认配置：
 
-- 相机序列号：`CP2C5630002S`
+- 相机序列号：自动选择当前连接的 Gemini 335L/336L（也可用 `ORBBEC_SERIAL` 显式指定）
 - ROS 发行版：`jazzy`
 - RGB-D：`848×480 @ 30 FPS`
-- 工作区入口目标零件：`中财PVC110直弯`，对应类别 ID `5`
-- YOLO 候选框阈值：`0.45`
+- 目标零件：`中财PVC110直接`，对应类别 ID `4`
+- YOLO 候选框阈值：`0.60`
 - ConvNeXt 最终类别分数阈值：`0.0`
 - 左右边缘排除带：`64` 像素
 - FoundationPose：连续跟踪（`--frames 0`）
@@ -69,9 +88,9 @@ bash scripts/run_foundationpose.sh
 用 `--target` 传入完整的中文类别名。程序会自动加载对应的 CAD 网格和坐标变换。包含 `*` 的类别要用引号括起来。
 
 ```bash
-bash scripts/run_foundationpose.sh --target '中财PVC110弯头'
-bash scripts/run_foundationpose.sh --target '中财PVC75*50斜三通'
-bash scripts/run_foundationpose.sh --list-targets
+./start_yolo11m_convnext_foundationpose.sh --target '中财PVC110弯头'
+./start_yolo11m_convnext_foundationpose.sh --target '中财PVC75*50斜三通'
+./start_yolo11m_convnext_foundationpose.sh --list-targets
 ```
 
 在 Spark 桌面终端加 `--show`，可在窗口的下拉框中切换中文类别。`--target` 可指定打开窗口时的初始类别。
@@ -84,9 +103,9 @@ bash scripts/run_foundationpose.sh --list-targets
 CLASSIFIER_THRESHOLD=0.75 \
 YOLO_CONFIDENCE=0.60 \
 EDGE_MARGIN=64 \
-ORBBEC_SERIAL=CP2C5630002S \
+ORBBEC_SERIAL=CP2166Y00090 \
 ORBBEC_WIDTH=848 ORBBEC_HEIGHT=480 \
-bash scripts/run_foundationpose.sh
+./start_yolo11m_convnext_foundationpose.sh
 ```
 
 参数含义：
@@ -94,13 +113,13 @@ bash scripts/run_foundationpose.sh
 - `YOLO_CONFIDENCE`：YOLO 生成候选框的最低置信度。
 - `CLASSIFIER_THRESHOLD`：ConvNeXt Top-1 分数下限。
 - `EDGE_MARGIN`：左右边缘排除宽度；设为 `0` 关闭左右边带规则。
-- `ORBBEC_SERIAL`：覆盖默认 Gemini 序列号。
+- `ORBBEC_SERIAL`：显式指定 Gemini 序列号；未设置时自动选择唯一连接的 Gemini 335L/336L，存在多台时需显式指定。
 - `FDPOSE_OUTPUT`：覆盖输出目录。
 
 FoundationPose 的其他参数可追加到脚本后面，例如：
 
 ```bash
-bash scripts/run_foundationpose.sh \
+./start_yolo11m_convnext_foundationpose.sh \
   --init-width 640 \
   --est-refine-iter 3
 ```
@@ -110,7 +129,7 @@ bash scripts/run_foundationpose.sh \
 默认输出到：
 
 ```text
-vision/foundationpose/var/export/spark-YYYYMMDD-HHMMSS/
+/home/zentek/robot_stack/sources/fdpose_yolo11m_convnext_pose_a48b537/var/export/spark-YYYYMMDD-HHMMSS/
 ```
 
 主要文件：
@@ -126,7 +145,7 @@ vision/foundationpose/var/export/spark-YYYYMMDD-HHMMSS/
 可以先验证类别映射和输入文件，不打开相机：
 
 ```bash
-bash scripts/run_foundationpose.sh --check --target '中财PVC110弯头'
+./start_yolo11m_convnext_foundationpose.sh --check --target '中财PVC110弯头'
 ```
 
 已在 Spark 上完成的离线检查包括：
@@ -154,15 +173,13 @@ bash scripts/run_foundationpose.sh --check --target '中财PVC110弯头'
 
 ## 11. Spark 桌面目录独立运行与移植记录（2026-12-15）
 
-以下为历史记录，原路径仅用于追溯，当前部署请使用第 2 节入口。
-
 本节记录将本地 `/home/fan/djlab_github_code/FoundationPose` 完整副本放到 Spark 桌面目录后，实际遇到的问题与验证结果。测试目录为：
 
 ```text
 /home/zentek/Desktop/FoundationPose
 ```
 
-它与原目录 `~/robot_stack/sources/fdpose_yolo11m_convnext_pose_a48b537` 并存。桌面副本使用自己的源码、模型、权重、CAD 和 `var/` 输出目录；ROS 2、Orbbec overlay、Conda Python、CUDA/TensorRT 和摄像头仍使用 Spark 现有系统环境。启动脚本内 Orbbec Jazzy Python overlay 指向原有 `fdpose_dn110` overlay，因此“源码放到桌面”并不等于完全脱离 `robot_stack` 系统依赖。
+它与原目录 `~/robot_stack/sources/fdpose_yolo11m_convnext_pose_a48b537` 并存。桌面副本使用自己的源码、模型、权重、CAD 和 `var/` 输出目录；ROS 2、Conda Python、CUDA/TensorRT 和摄像头仍使用 Spark 现有系统环境。Orbbec Jazzy overlay 已从 `fdpose_dn110` 工程 vendored 到桌面副本 `.runtime/`（`orbbec-jazzy/` 目录 + 可重定位的 `orbbec-jazzy-setup.bash`），启动脚本不再引用 `robot_stack/sources` 下的任何工程；仅共用 `~/robot_stack/envs/fdpose-unified` Conda 环境与系统 `/opt/ros/jazzy`。
 
 ### 移植中发现的问题
 
@@ -186,6 +203,18 @@ bash scripts/run_foundationpose.sh --check --target '中财PVC110弯头'
 3. **相机首次启动有瞬态 `uvc_open failed`。** 第一次短测报告 Orbbec `uvc_open failed`，未形成 RGB-D 推理；没有手动杀掉其他 ROS 节点。再次启动时 Gemini 335L（序列号 `CP2C5630002S`）正常连接并发布 848×480@30 FPS RGB/Depth。若复现，先检查相机是否被其他会话占用、USB 连接及 Orbbec 节点状态，再重试；不要直接清理不属于本次进程的 ROS 节点。
 
 ### 桌面副本准备与启动
+
+Orbbec overlay vendoring（使桌面副本不依赖 `fdpose_dn110` 工程；setup.bash 按自身位置定位，拷贝即可用）：
+
+```bash
+mkdir -p /home/zentek/Desktop/FoundationPose/.runtime
+cp -a ~/robot_stack/sources/fdpose_dn110/.runtime/jazzy-stage.Hk4tmG/overlay \
+      /home/zentek/Desktop/FoundationPose/.runtime/orbbec-jazzy
+cp -p ~/robot_stack/sources/fdpose_dn110/.runtime/jazzy-stage.Hk4tmG/setup.bash \
+      /home/zentek/Desktop/FoundationPose/.runtime/orbbec-jazzy-setup.bash
+```
+
+另外，Spark 未安装 git-lfs，仓库中以 LFS 指针形式提交的资产（SAM2.1 checkpoint 与部分 CAD 网格，共 10 个文件）在桌面副本中曾是无效指针，导致 `--check` 报 “Model weights not downloaded”。已从原部署目录 `~/robot_stack/sources/fdpose_yolo11m_convnext_pose_a48b537` 复制真实文件补齐；这些二进制在桌面副本中保持未提交状态，避免以普通 blob 提交破坏 LFS 约定。
 
 在上述 Spark 机器上编译/准备本机扩展后，先做不打开相机的参数预检：
 
@@ -241,3 +270,13 @@ cd /home/zentek/Desktop/FoundationPose
 4. `--edge-margin 0` 可作为边缘场景对照测试；`YOLO_CONFIDENCE=0.45` 可作为主阈值对照。一次只改一项并记录结果，避免为了减少空框而引入未经验证的错误目标。
 
 以上改进针对代码能确认的硬空间过滤、检测频率和诊断不足。由于本次没有可复现的用户现场运动录像，仍需现场复测确认实际断续比例是否改善；不应将日志里 `detector_gap_recovered` 误认为位姿精度已经验收。
+
+
+## 13. 启动后终端无输出：Gemini 被另一个驱动占用（2026-12-16）
+
+现场日志反复报 `uvc_open failed`。同一台 Gemini 335L 已由 `linkerbot_ws_graspnet/tools/start_gemini_camera.sh` 打开并在 ROS 域 `0` 发布，旧启动脚本又在域 `117` 启动了一次驱动。旧脚本把相机日志写入文件并静默轮询服务，因此没有进入模型或预览初始化便长时间无输出。
+
+- 默认 `FDPOSE_CAMERA_MODE=auto`：先按相机序列号探测已有的 `/gemini/get_device_info`；没有显式设置 `ROS_DOMAIN_ID` 时按顺序检查 `117` 和 `0`。发现可用相机就沿用现有数据流，不重复打开 USB，也不停止已有驱动。
+- 已知驱动域时可用 `FDPOSE_CAMERA_MODE=existing ROS_DOMAIN_ID=0` 只接入、不启动驱动；需要独立启动时，在确认相机空闲后设置 `FDPOSE_CAMERA_MODE=start`。
+- RGB-D 图像订阅按已有发布端选择 `RELIABLE` 或 `BEST_EFFORT`；复用驱动时分辨率以其实际数据流为准。匹配和启动进度会显示在终端；新驱动启动失败时报告相机日志并退出。
+- `camera-probe.log` 和新驱动的 `camera.log` 位于启动时打印的输出目录。模型与跟踪日志同时显示在终端并保存到项目的 `var/log/`。退出只清理本次启动的进程，不清理外部驱动。
