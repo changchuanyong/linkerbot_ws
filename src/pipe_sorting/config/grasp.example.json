@@ -1,8 +1,8 @@
 {
   "stationary_fixture_validated": false,
   "hardware": {
-    "arm_side": "left",
-    "hand_side": "left",
+    "arm_side": "right",
+    "hand_side": "right",
     "arm_can": "",
     "hand_can": "",
     "hand_serial": "",

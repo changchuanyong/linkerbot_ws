@@ -2,6 +2,85 @@
 
 `grasp` 运行一次接近、下探、夹持、抬升和验证。MuJoCo 使用参考场景的左臂。实机使用右臂、右手和固定相机，在同一静止工位完成抓取和原位回放。两个后端共用阶段控制，分别使用各自的 TCP、关节映射和成功判据。运行记录和实机抓取轨迹默认写入 `var/log/`，见[运行日志与抓取轨迹](../../docs/logging.md)。
 
+## 静态抓取快速上手
+
+完整流程：**填配置 → 起视觉 → 起桥 → 预检 → 执行 → 看结果**。在 Spark 工作区根目录操作，实机固定工位用右臂/右手。
+
+**1. 准备配置（仅首次）**
+
+```bash
+mkdir -p config/local
+cp -n src/pipe_sorting/config/grasp.example.json config/local/grasp.json
+cp -n src/pipe_sorting/config/pipe_sorting.example.yaml config/local/pipe_sorting.yaml
+```
+
+按下方[配置表](#配置实机固定工位)填写 `grasp.json`。结构示例（**所有数值必须按现场实测替换**，核验完成前保持 `stationary_fixture_validated: false`）：
+
+```json
+{
+  "stationary_fixture_validated": true,
+  "hardware": {
+    "arm_side": "right", "hand_side": "right",
+    "arm_can": "can_right_arm", "hand_can": "can_right_hand",
+    "hand_serial": "实测 O6 序列号",
+    "tcp_offset_m": [0, 0, 0],
+    "workspace_min_m": [0.2, -0.4, 0.0],
+    "workspace_max_m": [0.6, 0.4, 0.5],
+    "pregrasp_offset_m": [0, 0, 0.06],
+    "lift_height_m": 0.08,
+    "hand_open_percent": [90, 40, 90, 90, 90, 90],
+    "hand_close_percent": [25, 40, 25, 25, 25, 25],
+    "hand_current_limits_raw": [40, 40, 40, 40, 40, 40],
+    "contact_current_rise_raw": 5,
+    "contact_gap_percent": 4
+  },
+  "observation": {
+    "candidate_topic": "/pipe_sorting/candidate_tcp",
+    "target_topic": "/pipe_sorting/target_base",
+    "min_lift_m": 0.05,
+    "position_tolerance_m": 0.005,
+    "angle_tolerance_rad": 0.12,
+    "lateral_tolerance_m": 0.02
+  }
+}
+```
+
+视觉桥 `pipe_sorting.yaml` 需标定 `base_from_camera` 与 `target_from_tcp` 并设 `calibration_validated: true`，见[配置实机固定工位](#配置实机固定工位)。
+
+**2. 启动视觉与位姿桥（两个终端）**
+
+环境加载与命令见[在 Spark 上运行](#在-spark-上运行)：先 `bash scripts/run_foundationpose.sh --ros-pose-topic /fdpose/pose`，再起 `pose_bridge`。
+
+**3. 预检（不运动）**
+
+```bash
+"$A7_PY" -m pipe_sorting.grasp hardware --config config/local/grasp.json
+```
+
+成功输出 `preflight_only`、目标位姿和规划摘要。确认日志里实际使用的规划器（默认 cuRobo，失败自动回退 SDK）：
+
+```bash
+grep -h '"planner"' var/log/runs/*/trajectories/*/plan.jsonl | tail -1
+```
+
+出现 `planner_fallback` 事件时查看原因（无 GPU、worker 超时、校验不过等）：
+
+```bash
+grep -rh planner_fallback var/log/runs/*/events-*.jsonl | tail -3
+```
+
+**4. 执行（现场监护，急停在手边）**
+
+```bash
+"$A7_PY" -m pipe_sorting.grasp hardware --config config/local/grasp.json --execute
+```
+
+执行前确认：右臂在已知起始姿态、PP 位置模式、驱动使能正常；退出其他占用 CAN 的程序；工作区无人、桌沿/夹具/另一条手臂无干涉。
+
+**5. 看结果**
+
+成功输出 `verified` 与各阶段测量值；失败返回非零，先看 `failed_stage`、`error`、`abort_error`。轨迹与结果在 `var/log/runs/<run>/trajectories/<attempt>/`（`plan.jsonl`、`execution.tlog`、`result.json`）。中断或失去反馈时先接稳悬空工件再接手，见文末安全说明。
+
 ## 运行 MuJoCo
 
 在工作区根目录运行。仿真 Python 环境需要 MuJoCo 3.17.0。
@@ -39,7 +118,9 @@ cp -n src/pipe_sorting/config/grasp.example.json config/local/grasp.json
 | `hand_current_limits_raw` | 六轴的电流上限，使用 SDK 原始计数。 |
 | `contact_current_rise_raw`、`contact_gap_percent` | 相对开手基线的电流增量，以及手指被管壁阻挡时与空合指令的指位差。用该只手的空合与实际夹持读数确定。 |
 | `observation.min_lift_m` | 相机必须测到的管件最低抬升量，应大于两倍位置容差，且在指令抬升范围内。另按实测噪声配置位置、角度和横移容差。 |
+| `observation.position_tolerance_m`、`angle_tolerance_rad`、`lateral_tolerance_m` | 视觉判定目标静止/抬升/回放到位的位置、角度、横移容差，按实测相机噪声配置。 |
 | `ik_backend` | 规划器，`curobo`（默认）或 `sdk`。也可用环境变量 `LINKERBOT_IK_BACKEND` 覆盖。 |
+| `max_joint_step_rad` | 相邻路径点最大关节位移（默认 0.25 rad），cuRobo 重采样与连续性检查共用此上限。 |
 
 **规划器**：默认使用 cuRobo 碰撞感知轨迹规划（固定工位世界模型：桌面 + 静态 DN110）。GPU worker 运行在独立 venv，默认路径 `~/curobo-venv/bin/python`，可用 `LINKERBOT_CUROBO_PY` 指定。cuRobo 结果须通过全路径碰撞/限位/FK 校验，并在执行侧与 SDK 正运动学交叉核对、按 `max_joint_step_rad` 检查连续性；任一环节失败（含无 GPU、worker 超时）自动回退 SDK 多初值 IK，并在运行日志记录 `planner_fallback` 原因。`planner` 事件与计划元数据标明实际使用的规划器。传送带动态抓取（`tools/grasp_pipe.py`）不受影响，仍用 SDK IK。
 
