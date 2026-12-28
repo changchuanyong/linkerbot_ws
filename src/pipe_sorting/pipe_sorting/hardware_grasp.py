@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import os
+from pathlib import Path
 import socket
 import time
 from collections.abc import Mapping
@@ -90,6 +92,12 @@ class HardwareBackend:
         if self.acceleration < 1:
             raise ValueError("A7 acceleration minimum is 1 rad/s²")
         self.timeout = _positive(config.get("stage_timeout_s", 15.0), 300, "stage_timeout_s")
+        planner = config.get("ik_backend", os.environ.get("LINKERBOT_IK_BACKEND", "curobo"))
+        if planner not in ("curobo", "sdk"):
+            raise ValueError("ik_backend must be 'curobo' or 'sdk'")
+        self.ik_backend = planner
+        self._curobo = None
+        self._planner = "sdk"
         self._stack = ExitStack()
         self.arm = self.hand = None
         self.attempt = None
@@ -215,6 +223,63 @@ class HardwareBackend:
             previous = point
         return result
 
+    def _curobo_client(self):
+        if self._curobo is None:
+            import sys
+            repo_root = Path(__file__).resolve().parents[3]
+            tools = str(repo_root / "tools")
+            if tools not in sys.path:
+                sys.path.insert(0, tools)
+            from curobo_online import CuroboOnlineClient
+            self._curobo = CuroboOnlineClient(
+                side=self.arm_side, tcp_offset_m=self.tcp, repo_root=repo_root,
+            )
+            self._stack.callback(self._curobo.close)
+        return self._curobo
+
+    def _plan_curobo(self, start, segments):
+        answer = self._curobo_client().plan(
+            start.joints, segments, self.max_jump,
+        )
+        routes = {}
+        previous = start
+        for name, _pose in segments:
+            segment = answer[name]
+            route = []
+            for row, tcp in zip(segment["q"], segment["tcp_poses"], strict=True):
+                point = self._waypoint(row)
+                if (math.dist(point.pose[:3], tcp[:3]) > 0.001
+                        or _rotation_error(point.pose, tcp) > 0.01):
+                    raise RuntimeError("cuRobo and SDK kinematics disagree on TCP pose")
+                if max(abs(a - b) for a, b in zip(previous.joints, point.joints)) > self.max_jump:
+                    raise RuntimeError("cuRobo route exceeds joint continuity bound")
+                route.append(point)
+                previous = point
+            routes[name] = route
+        return routes
+
+    def _plan_routes(self, start, segments):
+        if self.ik_backend == "curobo":
+            try:
+                routes = self._plan_curobo(start, segments)
+            except Exception as exc:
+                event("planner_fallback", backend="sdk", reason=f"{type(exc).__name__}: {exc}")
+            else:
+                self._planner = "curobo"
+                event("planner", backend="curobo",
+                      waypoints={name: len(route) for name, route in routes.items()})
+                return routes
+        routes = {}
+        previous = start
+        for name, pose in segments:
+            route = self._plan(previous, pose)
+            routes[name] = route
+            previous = route[-1]
+        self._planner = "sdk"
+        event("planner", backend="sdk",
+              waypoints={name: len(route) for name, route in routes.items()})
+        return routes
+
     def prepare(self):
         if self._stage != "new" or self.arm is None:
             raise RuntimeError("open a fresh hardware session before preparing")
@@ -226,13 +291,12 @@ class HardwareBackend:
         if len(self.limits) != 7 or any(lo >= hi for lo, hi in self.limits):
             raise RuntimeError("invalid A7 joint limits")
         self.start = self._waypoint([j.angle for j in feedback.joints])
-        previous = self.start
-        for name, target in (("approach", self.pregrasp), ("descend", self.target), ("lift", self.lifted)):
-            route = self._plan(previous, target)
-            self.routes[name] = route
-            previous = route[-1]
+        self.routes = self._plan_routes(self.start, (
+            ("approach", self.pregrasp), ("descend", self.target), ("lift", self.lifted),
+        ))
         self.attempt = begin_grasp("fixed", plan={
             "side": self.arm_side,
+            "planner": self._planner,
             "target": self.target,
             "pregrasp": self.pregrasp,
             "lifted": self.lifted,
@@ -395,9 +459,9 @@ class HardwareBackend:
         current = self._waypoint([joint.angle for joint in feedback.joints])
         if max(abs(joint.velocity) for joint in feedback.joints) > 0.1 or self.arm.is_moving():
             raise RuntimeError("A7 must be stationary before correcting the target")
-        routes = {"approach": self._plan(current, pregrasp)}
-        routes["descend"] = self._plan(routes["approach"][-1], target)
-        routes["lift"] = self._plan(routes["descend"][-1], lifted)
+        routes = self._plan_routes(current, (
+            ("approach", pregrasp), ("descend", target), ("lift", lifted),
+        ))
 
         self.target, self.pregrasp, self.lifted = target, pregrasp, lifted
         self.routes = routes

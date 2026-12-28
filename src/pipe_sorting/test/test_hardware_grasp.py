@@ -1,5 +1,6 @@
 """Exercise the physical backend with in-process A7 and O6 stand-ins."""
 
+import os
 import unittest
 from importlib.util import find_spec
 from types import SimpleNamespace as Record
@@ -276,3 +277,123 @@ class HardwareGraspTests(unittest.TestCase):
             self.assertGreaterEqual(len(hand_commands), 2)
             result = next(Path(directory).rglob("result.json"))
             self.assertIn('"outcome":"ok"', result.read_text(encoding="utf-8"))
+
+
+def fake_curobo_segments(start_joints, segments):
+    """Two-point routes whose TCP poses match the mock Arm FK (joints[:6])."""
+    answer = {}
+    previous = list(start_joints)
+    for name, pose in segments:
+        goal = list(pose) + [previous[6]]
+        answer[name] = {
+            "q": [previous, goal],
+            "tcp_poses": [previous[:6], goal[:6]],
+            "metrics": {"ik_success": True, "collision_free_complete_path": True},
+        }
+        previous = goal
+    return answer
+
+
+@unittest.skipUnless(find_spec("scipy"), "The A7 planning environment requires SciPy")
+class CuRoboPlannerTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.arm = Arm(self.clock)
+        self.hand = Hand()
+        self.addCleanup(patch.stopall)
+        patch("pipe_sorting.hardware_grasp.time", self.clock).start()
+        self.events = Mock()
+        patch("pipe_sorting.hardware_grasp.event", self.events).start()
+
+    def start(self, config=None, plan_side_effect=None, client_error=None):
+        backend = HardwareBackend(config or CONFIG, TARGET, execute=False)
+        backend.arm, backend.hand = self.arm, self.hand
+        backend._check_enabled = Mock()
+        backend._pose_factory = list
+        client = Mock()
+        if client_error is not None:
+            client.plan.side_effect = client_error
+        else:
+            client.plan.side_effect = plan_side_effect or (
+                lambda start, segments, bound: fake_curobo_segments(start, segments)
+            )
+        patch.object(HardwareBackend, "_curobo_client", return_value=client).start()
+        backend.prepare()
+        return backend
+
+    def fallback_reasons(self):
+        return [call.kwargs.get("reason", "") for call in self.events.call_args_list
+                if call.args and call.args[0] == "planner_fallback"]
+
+    def test_curobo_routes_used_when_available(self):
+        backend = self.start()
+        self.assertEqual(backend._planner, "curobo")
+        self.assertEqual(backend.routes["descend"][-1].joints[:6], TARGET)
+        planner_events = [call for call in self.events.call_args_list
+                          if call.args and call.args[0] == "planner"]
+        self.assertEqual(planner_events[-1].kwargs["backend"], "curobo")
+        self.assertFalse(self.fallback_reasons())
+
+    def test_plan_error_falls_back_to_sdk(self):
+        backend = self.start(client_error=RuntimeError("cuRobo planning failed: collision"))
+        self.assertEqual(backend._planner, "sdk")
+        self.assertTrue(all(backend.routes.values()))
+        self.assertIn("collision", self.fallback_reasons()[0])
+
+    def test_unavailable_worker_falls_back_to_sdk(self):
+        with patch.object(HardwareBackend, "_curobo_client",
+                          side_effect=RuntimeError("cuRobo GPU python not found")):
+            backend = HardwareBackend(CONFIG, TARGET, execute=False)
+            backend.arm, backend.hand = self.arm, self.hand
+            backend._check_enabled = Mock()
+            backend._pose_factory = list
+            backend.prepare()
+        self.assertEqual(backend._planner, "sdk")
+        self.assertIn("not found", self.fallback_reasons()[0])
+
+    def test_fk_disagreement_falls_back(self):
+        def disagree(start, segments, bound):
+            answer = fake_curobo_segments(start, segments)
+            for segment in answer.values():
+                segment["tcp_poses"] = [[v + 0.05 for v in pose] for pose in segment["tcp_poses"]]
+            return answer
+        backend = self.start(plan_side_effect=disagree)
+        self.assertEqual(backend._planner, "sdk")
+        self.assertIn("disagree", self.fallback_reasons()[0])
+
+    def test_continuity_violation_falls_back(self):
+        def jumpy(start, segments, bound):
+            answer = fake_curobo_segments(start, segments)
+            for segment in answer.values():
+                goal = list(segment["q"][-1])
+                goal[6] += 0.3
+                segment["q"] = [segment["q"][0], goal]
+            return answer
+        backend = self.start(plan_side_effect=jumpy)
+        self.assertEqual(backend._planner, "sdk")
+        self.assertIn("continuity", self.fallback_reasons()[0])
+
+    def test_config_sdk_override_skips_curobo(self):
+        with patch.object(HardwareBackend, "_curobo_client",
+                          side_effect=AssertionError("must not be called")):
+            backend = HardwareBackend(dict(CONFIG, ik_backend="sdk"), TARGET, execute=False)
+            backend.arm, backend.hand = self.arm, self.hand
+            backend._check_enabled = Mock()
+            backend._pose_factory = list
+            backend.prepare()
+        self.assertEqual(backend._planner, "sdk")
+
+    def test_env_override_skips_curobo(self):
+        with patch.dict(os.environ, {"LINKERBOT_IK_BACKEND": "sdk"}), \
+             patch.object(HardwareBackend, "_curobo_client",
+                          side_effect=AssertionError("must not be called")):
+            backend = HardwareBackend(CONFIG, TARGET, execute=False)
+            backend.arm, backend.hand = self.arm, self.hand
+            backend._check_enabled = Mock()
+            backend._pose_factory = list
+            backend.prepare()
+        self.assertEqual(backend._planner, "sdk")
+
+    def test_invalid_backend_rejected(self):
+        with self.assertRaisesRegex(ValueError, "ik_backend"):
+            HardwareBackend(dict(CONFIG, ik_backend="gpu"), TARGET, execute=False)

@@ -39,6 +39,9 @@ cp -n src/pipe_sorting/config/grasp.example.json config/local/grasp.json
 | `hand_current_limits_raw` | 六轴的电流上限，使用 SDK 原始计数。 |
 | `contact_current_rise_raw`、`contact_gap_percent` | 相对开手基线的电流增量，以及手指被管壁阻挡时与空合指令的指位差。用该只手的空合与实际夹持读数确定。 |
 | `observation.min_lift_m` | 相机必须测到的管件最低抬升量，应大于两倍位置容差，且在指令抬升范围内。另按实测噪声配置位置、角度和横移容差。 |
+| `ik_backend` | 规划器，`curobo`（默认）或 `sdk`。也可用环境变量 `LINKERBOT_IK_BACKEND` 覆盖。 |
+
+**规划器**：默认使用 cuRobo 碰撞感知轨迹规划（固定工位世界模型：桌面 + 静态 DN110）。GPU worker 运行在独立 venv，默认路径 `~/curobo-venv/bin/python`，可用 `LINKERBOT_CUROBO_PY` 指定。cuRobo 结果须通过全路径碰撞/限位/FK 校验，并在执行侧与 SDK 正运动学交叉核对、按 `max_joint_step_rad` 检查连续性；任一环节失败（含无 GPU、worker 超时）自动回退 SDK 多初值 IK，并在运行日志记录 `planner_fallback` 原因。`planner` 事件与计划元数据标明实际使用的规划器。传送带动态抓取（`tools/grasp_pipe.py`）不受影响，仍用 SDK IK。
 
 完成核验后将 `stationary_fixture_validated` 设为 `true`。右臂须处于已知起始姿态，执行前由现场操作者检查驱动状态、确认 PP 位置模式并使能。抓取进程独占两路 CAN，退出其他驱动、探测脚本和控制程序。物理急停应在操作者手边。[安装固定 SDK 和核对接线](../../docs/spark-deployment.md)
 
