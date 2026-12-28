@@ -307,6 +307,10 @@ def run(args) -> dict:
         scenarios.extend(loaded)
         historical_skipped.extend(skipped)
     scenarios = add_random_scenarios(scenarios, args.random_count, args.random_seed, args.random_position_sigma, args.random_rotation_sigma)
+    if not scenarios:
+        raise ValueError("at least one scenario is required")
+    if any((row.side, row.tcp_offset_m) != (scenarios[0].side, scenarios[0].tcp_offset_m) for row in scenarios):
+        raise ValueError("run separate A/B reports for each arm side and TCP offset")
     assets = default_assets(Path(args.repo_root).resolve() if args.repo_root else None, side=scenarios[0].side)
     report = {"schema": "curobo-offline-ab/v1", "scene": scene_manifest(assets), "scenarios": [], "summary": {"historical_skipped": historical_skipped}}
     pair_counts = {key: 0 for key in ("both_success", "sdk_only_success", "curobo_only_success", "both_failed")}

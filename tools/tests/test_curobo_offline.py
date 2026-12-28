@@ -454,8 +454,9 @@ def test_clearance_reports_self_collision_pair():
     assert pair == "Right_Elbow_Pitch_Link-Right_Wrist_Yaw_Link"
 
 
-def test_historical_loader_skips_records_without_offline_pose():
-    path = Path(__file__).resolve().parents[2] / "Log" / "upgrade-validation" / "s4-recheck.json"
+def test_historical_loader_skips_records_without_offline_pose(tmp_path):
+    path = tmp_path / "history.json"
+    path.write_text(json.dumps({"results": [{"verified": True}]}), encoding="utf-8")
     scenarios, skipped = load_historical(path)
     assert scenarios == []
     assert skipped and skipped[0]["index"] == 0

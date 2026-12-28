@@ -38,27 +38,51 @@
 ```bash
 source /opt/ros/jazzy/setup.bash
 A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
-export PYTHONPATH="$PWD/tools:$PWD/third_party/linkerbot-arm-python/src:$PWD/third_party/linkerbot-transport/src:$PWD/.venvs/fdpose-unified/lib/python3.12/site-packages${PYTHONPATH:+:$PYTHONPATH}"
-"$A7_PY" tools/curobo_ab.py --input targets.json \
-  --historical Log/upgrade-validation/s4-recheck.json \
+GPU_PY="$HOME/curobo-venv/bin/python"
+export PYTHONPATH="$PWD:$PWD/tools"
+"$GPU_PY" tools/curobo_ab.py --input targets.json --sdk-python "$A7_PY" \
   --random-count 32 --json-out curobo-ab.json --csv-out curobo-ab.csv
-"$A7_PY" tools/curobo_viz.py --report curobo-ab.json
+"$GPU_PY" tools/curobo_viz.py --report curobo-ab.json
 ```
 
 SDK 和 CuRobo 独立求解。CuRobo 失败不会自动切换 SDK，也不会发送硬件命令。
+
+## 批量 IK 与粗细搜索
+
+`tools/curobo_search.py` 默认使用 cuRobo 批量 IK，每个目标使用 8 组初值。`--backend sdk` 切换到 SDK 并行 IK。`--collision mesh` 使用 cuRobo GPU 正运动学和 Warp，检查 A7 连杆球、O6 固定包络、U009 碰撞网格和传送带。
+
+GPU 与 SDK 使用各自的 Python 环境。SDK 加网格筛选时用 GPU 环境启动并指定 SDK 子进程解释器。SDK 在 `--collision none` 下可以直接从 SDK 环境运行。请勿把 GPU 的 site-packages 加入 SDK 的 `PYTHONPATH`，ROS Jazzy 的 Pinocchio 和 GPU 环境可能使用不同的 NumPy ABI。原离线 A/B 的 `--historical` 接受可选日志，每次运行使用单一臂侧和 TCP 偏移。
+
+```bash
+"$A7_PY" tools/curobo_capture.py --case config/curobo/u009_spark_replay.json --out u009-targets.json
+"$GPU_PY" tools/curobo_search.py --input u009-targets.json --mode original --out u009-original.json
+"$GPU_PY" tools/curobo_search.py --input u009-targets.json \
+  --distances .16 .20 --azimuths 30 60 --rolls 0 12 --fine-step 2 \
+  --warmup 3 --repeat 20 --out u009-search.json
+"$A7_PY" tools/curobo_search.py --input u009-targets.json --backend sdk --sdk-python "$A7_PY" \
+  --collision none --mode sweep --sizes 659 --warmup 1 --repeat 3 --out u009-sdk.json
+"$GPU_PY" tools/curobo_search.py --input u009-targets.json --mode sweep \
+  --warmup 3 --repeat 20 --out u009-gpu-sweep.json
+```
+
+输入包含 A7 的起始关节、TCP 偏移和每个候选的预抓取、抓取、抬升 4×4 变换矩阵。启用网格筛选时需提供 U009 位姿、物体边界和带面尺寸与中心，均采用 A7 URDF 基座坐标，单位为米。仓库中的回放用例使用一帧历史管件位姿、起始关节和从管件底面推算的带面高度。
+
+`original` 报告三个阶段的独立 IK 和串联筛选结果。`search` 先在抓取阶段筛出 IK 可解的原始候选，再采样预抓取距离、基座 Z 轴方向扰动和绕接近方向的掌心旋转。每阶段用上一个关节解作为首个初值，精筛集中在预抓取间隙较好的候选附近。`--all-anchors` 可做全库采样对照。
+
+`sweep` 对超过输入规模的批次重复目标以测吞吐，报告独立目标和有效解数量、P50/P95、首次耗时与峰值内存。启用网格时，也会独立计时整臂碰撞检查。筛选范围为离线阶段端点。手指接触、连续轨迹和真机执行需要单独验证。
+
 
 ## 测试
 
 本地（不需要 CuRobo）：
 
 ```bash
-python -m pytest -q tools/tests/test_curobo_offline.py
+python -m pytest -q tools/tests/test_curobo_offline.py tools/tests/test_curobo_batch_search.py
 ```
 
 Spark（A7 venv，真实 SDK 基线）：
 
 ```bash
-cd /tmp/curobo-offline-test
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
 PYTHONPATH="$PWD:$PWD/tools:/opt/ros/jazzy/lib/python3.12/site-packages:$PWD/third_party/linkerbot-arm-python/src:$PWD/third_party/linkerbot-transport/src" \
   ~/linkerbot_ws/.venvs/linkerbot-arm-jazzy/bin/python -m pytest -q tools/tests/test_curobo_offline_sdk.py
@@ -67,7 +91,7 @@ PYTHONPATH="$PWD:$PWD/tools:/opt/ros/jazzy/lib/python3.12/site-packages:$PWD/thi
 Spark（GPU venv，CuRobo；该 venv 没有 pytest，直接运行测试文件）：
 
 ```bash
-cd /tmp/curobo-offline-test
 PYTHONPATH="$PWD:$PWD/tools:/home/zentek/linkerbot_ws/third_party/linkerbot-arm-python/src:/home/zentek/linkerbot_ws/third_party/linkerbot-transport/src" \
-  ~/linkerbot_ws/.venvs/fdpose-unified/bin/python tools/tests/test_curobo_offline_spark.py
+  "$GPU_PY" tools/tests/test_curobo_offline_spark.py
+PYTHONPATH="$PWD:$PWD/tools" "$GPU_PY" tools/tests/test_curobo_batch_spark.py
 ```
