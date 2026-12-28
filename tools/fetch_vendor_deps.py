@@ -48,6 +48,12 @@ ORBBEC_DEPENDENCY = (
     "https://github.com/orbbec/OrbbecSDK_ROS2.git",
     "3812e0f5adbb5a3796242bdff0ef90d173f7ca2f",
 )
+# Keep in sync with fastrua/upstream.json (tools/deploy_fastrua.py verifies the pin).
+FASTRUA_DEPENDENCY = (
+    "Fast-RUA",
+    "https://github.com/roboterax/Fast-RUA.git",
+    "5c2f02c3d39a2fb89b7c31e9df61e7ded58ababc",
+)
 
 
 def fetch(vendor_dir: Path, name: str, url: str, revision: str) -> None:
@@ -120,6 +126,11 @@ def main() -> int:
         help="also fetch the O6 hand SDK (not used by the arm tools)",
     )
     parser.add_argument("--with-conveyor", action="store_true", help="prepare A7 Lite/O6 simulator and LFS meshes")
+    parser.add_argument(
+        "--with-fastrua",
+        action="store_true",
+        help="also fetch the pinned Fast-RUA upstream (adapter injected by tools/deploy_fastrua.py)",
+    )
     args = parser.parse_args()
     if args.sim_only and not (args.with_sim_reference or args.with_conveyor):
         parser.error("--sim-only requires --with-sim-reference or --with-conveyor")
@@ -134,6 +145,8 @@ def main() -> int:
         dependencies += (ORBBEC_DEPENDENCY,)
     if args.with_sim_reference:
         dependencies += (SIM_REFERENCE_DEPENDENCY,)
+    if args.with_fastrua:
+        dependencies += (FASTRUA_DEPENDENCY,)
     vendor_dir = WORKSPACE / "third_party"
     try:
         if vendor_dir.resolve() != vendor_dir:

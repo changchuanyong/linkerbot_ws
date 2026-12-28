@@ -12,6 +12,7 @@ A7 + O6 管件抓取工作区。视觉推理与机械臂控制部署在同一台
 | 仅测传送带速度 | `tools/grasp_pipe.py --perception rgbd-fast --measure-conveyor-speed` | 使用相机和标定，不连接 A7/O6 |
 | 左臂动态抓取预检 | [tools/grasp_pipe.py](tools/grasp_pipe.py) | 默认不运动，仍读取 A7/O6、相机、标定和轨迹 CSV |
 | ROS 2 位姿桥与固定工位抓取 | [src/pipe_sorting](src/pipe_sorting/README.md) | 独立流程，使用自己的配置和执行条件 |
+| Fast-RUA 智能体接入（左 A7+O6） | [fastrua/README.md](fastrua/README.md) | 默认只读；真机分阶段验收见 [Spark 部署](docs/fastrua-spark.md) |
 
 **真机提示**　[启动脚本](tools/start_grasp_execute.sh)和[预览保存脚本](tools/run_grasp_execute.py)均内置 `--execute`。首次确认后，机械臂会先回放轨迹，再检测管件。请勿用这两个脚本做只读检查。接口、默认值及阶段确认见 [Spark 抓取说明](tools/README.spark.md#真机管件抓取自动命令-o6-闭合)。
 
@@ -27,6 +28,7 @@ linkerbot_ws/
 ├── o6_success1_deploy_copy2/ 独立 O6 部署副本
 ├── third_party/             固定版本的硬件 SDK、可选驱动和仿真参考（Git 忽略）
 ├── src/pipe_sorting/         fdpose 位姿桥接、仿真与实机抓取
+├── fastrua/                  Fast-RUA 适配层（注入 third_party/Fast-RUA，上游核心零改动）
 ├── config/local/            本机配置与驱动补丁（按需创建，Git 忽略）
 ├── camera_calibration/      本机标定（Git 忽略）
 ├── Log/                     本机拖拽轨迹（Git 忽略）

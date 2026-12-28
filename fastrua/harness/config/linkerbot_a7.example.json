@@ -1,0 +1,89 @@
+{
+  "description": "LinkerBot left A7 + O6 left hand + Orbbec Gemini (head camera only). TEMPLATE: placeholders for K, T_base_camera, table_z_m and workspace_box must be replaced on site. Generate linkerbot_a7.local.json with tools/make_fastrua_config.py.",
+  "workspace_root": "/home/user/linkerbot_ws",
+  "robot": {
+    "side": "left",
+    "arm_can": "can_left_arm",
+    "hand_can": "can_left_hand",
+    "world_frame": "urdf"
+  },
+  "tcp": {
+    "T_palm_tcp": [
+      [1.0, 0.0, 0.0, 0.0],
+      [0.0, 1.0, 0.0, 0.0],
+      [0.0, 0.0, 1.0, 0.0],
+      [0.0, 0.0, 0.0, 1.0]
+    ],
+    "T_flange_tcp": [
+      [0.0, -1.0, 0.0, -0.0225000147],
+      [-1.0, 0.0, 0.0, 0.0],
+      [0.0, 0.0, -1.0, -0.0685],
+      [0.0, 0.0, 0.0, 1.0]
+    ],
+    "note": "T_flange_tcp = flange_to_palm_transform('left') @ T_palm_tcp. T_palm_tcp is an identity placeholder: Stage A must confirm which palm axes are approach/finger_line and where the grasp point sits between thumb and four fingers, then regenerate."
+  },
+  "cameras": [
+    {
+      "role": "external",
+      "name": "over_shoulder",
+      "camera_name": "gemini",
+      "serial": "CP2C5630002S",
+      "image_size": [848, 480],
+      "output_size": [640, 360],
+      "K": [
+        [600.0, 0.0, 424.0],
+        [0.0, 600.0, 240.0],
+        [0.0, 0.0, 1.0]
+      ],
+      "transform_name": "T_base_camera",
+      "transform": [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0]
+      ],
+      "calibration_source": "camera_calibration/calibration.json"
+    }
+  ],
+  "table_guard": {
+    "enabled": true,
+    "table_z_m": 0.0,
+    "clearance_m": 0.005,
+    "tool_radius_m": 0.09
+  },
+  "workspace_box": {
+    "x": [0.2, 0.65],
+    "y": [-0.1, 0.55],
+    "z": [0.02, 0.6]
+  },
+  "motion_speed_m_s": 0.08,
+  "max_speed_m_s": 0.15,
+  "max_joint_delta_rad": 0.3,
+  "joint_velocity_rad_s": 0.3,
+  "joint_acceleration_rad_s2": 3.0,
+  "approach_acceleration_m_s2": 0.2,
+  "approach_angular_velocity_rad_s": 0.3,
+  "position_tolerance_m": 0.005,
+  "rotation_tolerance_rad": 0.02,
+  "settle_timeout_s": 3.0,
+  "gripper": {
+    "open_percent": [100, 100, 100, 100, 100, 100],
+    "close_percent": [40, 7, 0, 0, 0, 0],
+    "generic_close_percent": [30, 10, 10, 10, 10, 10],
+    "close_preset": "pipe",
+    "speed": 100,
+    "timeout_s": 12,
+    "nominal_stroke_m": 0.1
+  },
+  "home": {
+    "joints_rad": [0, 0, 0, 0, 0, 0, 0],
+    "strategy": "episode_start_tcp"
+  },
+  "ros": {
+    "domain_id": 117
+  },
+  "calibration_review": {
+    "status": "pending_revalidation",
+    "reason": "template placeholders; run Stage A read-only projection/back-projection checks and sign off before any motion"
+  }
+}

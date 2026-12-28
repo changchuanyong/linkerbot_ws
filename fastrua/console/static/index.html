@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fast-RUA 真机控制台 · LinkerBot A7+O6</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <a href="/" id="brand">Fast-RUA 真机控制台</a>
+  <span class="sub">LinkerBot 左 A7 + O6</span>
+  <span id="mode" class="badge">…</span>
+  <label class="operator"><input type="checkbox" id="operator"> 操作员在场（运动类操作必需）</label>
+  <button id="estop" class="estop">E-STOP</button>
+  <button id="release" class="release hidden">确认解除 E-STOP</button>
+</header>
+<main>
+  <div class="grid">
+    <section class="panel" id="services-panel">
+      <h2>服务管理</h2>
+      <table><thead><tr><th>服务</th><th>状态</th><th>操作</th></tr></thead><tbody id="services"></tbody></table>
+      <p class="dim">episode 运行中禁止停核心服务（vllm/gateway/sam3）。</p>
+    </section>
+    <section class="panel" id="episode-panel">
+      <h2>Episode</h2>
+      <textarea id="task" rows="2" placeholder="任务指令（motion 模式必填）；只读检查可留空"></textarea>
+      <div class="row">
+        <label><input type="checkbox" id="allow-motion"> 允许运动（需标定签字）</label>
+        <label><input type="checkbox" id="disconnect-confirm"> 同意代为 disconnect robot_ui 左设备</label>
+      </div>
+      <div class="row">
+        <button id="ep-start">启动 episode</button>
+        <button id="ep-stop">停止（SIGINT→SIGTERM）</button>
+        <button id="ep-kill" class="danger">SIGKILL（需确认）</button>
+      </div>
+      <pre id="ep-status" class="kv">…</pre>
+    </section>
+  </div>
+  <div class="grid">
+    <section class="panel" id="manual-panel">
+      <h2>手动点动 <span class="dim">(代理 robot_ui；episode 运行时锁定)</span></h2>
+      <div class="row">
+        <select id="device"><option value="left_arm">左臂 A7</option><option value="left_hand">左手 O6</option></select>
+        <button data-act="connect">连接</button>
+        <button data-act="disconnect">断开</button>
+        <button data-act="enable">使能</button>
+        <button data-act="disable">失能</button>
+        <button data-act="stop" class="danger">停止</button>
+        <button data-act="home">回零</button>
+      </div>
+      <div class="row" id="arm-controls">
+        <select id="step-index"></select>
+        <input id="step-delta" type="number" step="0.01" value="0.01" style="width:90px">
+        <button id="joint-step">关节步动</button>
+        <button id="pose-step">笛卡尔步动</button>
+        <input id="speed-ratio" type="number" step="1" value="10" style="width:70px">
+        <button id="speed-set">速度%</button>
+      </div>
+      <div class="row" id="hand-controls">
+        <button data-preset="open">张开</button>
+        <button data-preset="close">合拢</button>
+        <button data-preset="pinch">捏取</button>
+        <button data-preset="grasp">包络抓</button>
+      </div>
+      <pre id="dev-state" class="kv">…</pre>
+      <p class="dim">步长上限：笛卡尔 0.03 m / 关节与姿态 0.1 rad；速度 ≤30%；笛卡尔目标过桌高地板+工作空间盒。</p>
+    </section>
+    <section class="panel">
+      <h2>实时画面 <span class="dim">(robot_ui 相机流)</span></h2>
+      <img id="camera" alt="camera stream" src="/api/camera/stream">
+      <h2>运行记录</h2>
+      <table><thead><tr><th>状态</th><th>run</th><th>cells</th><th>错误</th></tr></thead><tbody id="runs"></tbody></table>
+      <p class="dim">详情/轨迹/图片：<a href="http://127.0.0.1:5014" target="_blank">只读查看器 :5014</a>（需另开隧道）</p>
+    </section>
+  </div>
+</main>
+<footer>控制接口仅 loopback + ssh 隧道。运动前置：操作员在场 + 标定 validated + 无占用冲突。E-STOP 后需显式解除。审计：runs/console/console-audit.jsonl。</footer>
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

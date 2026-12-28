@@ -1,0 +1,5 @@
+{
+  "repo": "https://github.com/roboterax/Fast-RUA.git",
+  "revision": "5c2f02c3d39a2fb89b7c31e9df61e7ded58ababc",
+  "note": "Pinned upstream main (>= 351192a unified eval scripts). Update together with tools/fetch_vendor_deps.py FASTRUA_DEPENDENCY after Spark verification."
+}
