@@ -35,9 +35,17 @@ def parse_args(argv=None):
         "--camera-name", default="gemini",
         help="ROS camera namespace/name; default: gemini.",
     )
+    parser.add_argument(
+        "--launch-file", default="gemini_330_series.launch.py",
+        help="Orbbec ROS 2 launch file.",
+    )
     parser.add_argument("--width", type=int, default=640, help="RGB/depth width.")
     parser.add_argument("--height", type=int, default=480, help="RGB/depth height.")
     parser.add_argument("--fps", type=int, default=30, help="RGB/depth frame rate.")
+    parser.add_argument(
+        "--crop", nargs=4, type=int, metavar=("X", "Y", "W", "H"), default=None,
+        help="crop RGB/depth before display and saving; coordinates use the raw frame",
+    )
     parser.add_argument(
         "--no-launch-driver", action="store_true",
         help="Attach to an Orbbec driver that is already running.",
@@ -175,7 +183,8 @@ class RGBDPairBuffer:
 def _launch_driver(args, *, log=None):
     namespace = args.camera_name.strip("/")
     command = [
-        "ros2", "launch", "orbbec_camera", "gemini_330_series.launch.py",
+        "ros2", "launch", "orbbec_camera",
+        getattr(args, "launch_file", "gemini_330_series.launch.py"),
         f"camera_name:={namespace}",
         f"serial_number:={args.serial}",
         f"color_width:={args.width}",
@@ -241,6 +250,20 @@ def _save_frame(args, rgb, depth_m, frame_index, stamp_ms, metadata):
         f"timestamp={stamp_ms:.3f} ms",
         flush=True,
     )
+
+
+def _crop_pair(rgb, depth_m, crop):
+    if crop is None:
+        return rgb, depth_m
+    x, y, width, height = (int(value) for value in crop)
+    if x < 0 or y < 0 or width <= 0 or height <= 0:
+        raise RuntimeError(f"invalid crop {crop!r}")
+    source_height, source_width = rgb.shape[:2]
+    if x + width > source_width or y + height > source_height:
+        raise RuntimeError(
+            f"crop {crop!r} exceeds source frame {source_width}x{source_height}"
+        )
+    return rgb[y:y + height, x:x + width], depth_m[y:y + height, x:x + width]
 
 
 def run(args):
@@ -381,8 +404,9 @@ def run(args):
             if not np.allclose(K.ravel(), np.asarray(depth_info.k, dtype=np.float64)):
                 raise RuntimeError("RGB and registered-depth CameraInfo intrinsics do not match")
 
-            rgb = _decode_rgb(color_msg)
-            depth_m = _decode_depth_m(depth_msg)
+            raw_rgb = _decode_rgb(color_msg)
+            raw_depth_m = _decode_depth_m(depth_msg)
+            rgb, depth_m = _crop_pair(raw_rgb, raw_depth_m, args.crop)
             frame_count += 1
             stamp_ms = _stamp_ns(color_msg) / 1_000_000.0
             metadata = {
@@ -394,7 +418,10 @@ def run(args):
                 "depth_topic": namespace + "/depth/image_raw",
                 "color_info_topic": namespace + "/color/camera_info",
                 "depth_info_topic": namespace + "/depth/camera_info",
-                "rgb_resolution": list(color_size),
+                "rgb_resolution": [int(rgb.shape[1]), int(rgb.shape[0])],
+                "source_rgb_resolution": list(color_size),
+                "source_depth_resolution": [depth_msg.width, depth_msg.height],
+                "crop_xywh": list(args.crop) if args.crop is not None else None,
                 "rgb_encoding": color_msg.encoding,
                 "depth_encoding": depth_msg.encoding,
                 "depth_scale_m_per_unit": DEPTH_SCALE_M,

@@ -27,7 +27,7 @@ def prepare_environment():
 
 
 def add_arguments(parser):
-    parser.add_argument("--serial", default=os.environ.get("ORBBEC_SERIAL", "CP2C5630002S"))
+    parser.add_argument("--serial", default=os.environ.get("ORBBEC_SERIAL", "CP2166Y00090"))
     parser.add_argument("--no-launch-driver", action="store_true",
                         help="Only attach to an existing camera driver")
     parser.add_argument("--camera-startup-timeout", type=float, default=45.,
