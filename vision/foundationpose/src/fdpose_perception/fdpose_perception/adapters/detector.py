@@ -64,6 +64,8 @@ class Sam2Segmenter:
     """SAM2.1 box-prompted mask refinement; builds the predictor lazily on CUDA."""
 
     def __init__(self, checkpoint, sam2_root):
+        if not (sam2_root / "sam2/build_sam.py").is_file():
+            raise FileNotFoundError(f"Missing workspace SAM2 source: {sam2_root}")
         sys.path.insert(0, str(sam2_root))
         from sam2.build_sam import build_sam2
         from sam2.sam2_image_predictor import SAM2ImagePredictor

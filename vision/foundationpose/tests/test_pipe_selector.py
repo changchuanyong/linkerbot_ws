@@ -14,6 +14,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src/fdpose_perception"))
 from fdpose_perception.adapters.pipe_yolo import PipeYoloDetector
+from fdpose_perception.adapters.pipe_yolo_convnext import PipeYoloConvNeXtDetector
 from fdpose_perception.live_pose import parse_args
 from fdpose_perception.pipe_catalog import load_catalog, load_mesh_file
 from fdpose_perception.preview import _read_selection, _set_selection
@@ -83,6 +84,19 @@ class PipeSelectorTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "No part profile"):
                 load_catalog(CLASSES, tmp, ROOT)
+
+    def test_empty_convnext_candidates_keep_detector_diagnostics_schema(self):
+        detector = object.__new__(PipeYoloConvNeXtDetector)
+        detection, info = detector._classify_candidates(
+            np.zeros((32, 32, 3), dtype=np.uint8),
+            [],
+            1.0,
+            {"confidence_candidate_count": 0, "edge_candidate_count": 0},
+        )
+        self.assertIsNone(detection)
+        self.assertEqual(info["candidate_count"], 0)
+        self.assertEqual(info["accepted_count"], 0)
+        self.assertEqual(info["classifier_ms"], 0.0)
 
     def test_select_class_reuses_one_engine(self):
         raw = np.zeros((1, 12, 8400), dtype=np.float32)
