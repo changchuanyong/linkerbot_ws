@@ -221,6 +221,8 @@ class RunMotionTests(unittest.TestCase):
         enter(contextlib.redirect_stdout(io.StringIO()))
         enter(patch('workspace_sdk.use_sdk'))
         enter(patch.dict(sys.modules, {'linkerbot_arm': self.sdk}))
+        # resolve_arm probes real CAN interfaces via the SDK; keep it offline.
+        enter(patch('can_identity.resolve_arm', side_effect=lambda name, side: name))
         self.camera_factory = enter(patch.object(calibration, 'OrbbecCamera', return_value=self.camera))
         self.detector = enter(patch.object(calibration, 'make_apriltag_detector'))
         self.capture = enter(patch.object(calibration, 'capture_tag_pose'))
