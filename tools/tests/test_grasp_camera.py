@@ -1,6 +1,7 @@
 """Regression checks for camera startup, reuse and cleanup on planner failure."""
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import unittest
 from unittest.mock import Mock, patch
@@ -36,9 +37,10 @@ class GraspCameraTests(unittest.TestCase):
                 grasp_camera.wait_for_driver(node, None, "/gemini", 1, None)
 
     def test_driver_log_redirection(self):
-        args = Mock(camera_name="gemini", serial="camera", width=640, height=480, fps=30)
+        args = SimpleNamespace(camera_name="gemini", serial="camera", width=640, height=480, fps=30)
         with patch.object(camera_view.subprocess, "Popen") as launch:
             camera_view._launch_driver(args, log=sys.stdout)
+        self.assertEqual(launch.call_args.args[0][3], "gemini_330_series.launch.py")
         self.assertIs(launch.call_args.kwargs["stdout"], sys.stdout)
         self.assertTrue(launch.call_args.kwargs["start_new_session"])
 
