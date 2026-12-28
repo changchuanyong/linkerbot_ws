@@ -129,6 +129,10 @@ if [[ "$MODE" == "probe" ]]; then
     # Surgical rename: only touch interfaces whose name differs from their role.
     # PCAN adapters can fail to restart after a down/up cycle, so correctly
     # named UP interfaces must not be downed.
+    # Two phases via temporary names: when two adapters swap stable names
+    # (e.g. after replugging USB ports), renaming directly would collide with
+    # the still-present target name and leave both interfaces DOWN.
+    declare -A IFACE_BY_ROLE=()
     for name in "${STABLE_NAMES[@]}"; do
         role=${name#can_}
         iface=$(awk -v r="$role" '$1==r{print $2}' "$MAPPING_TMP")
@@ -137,16 +141,36 @@ if [[ "$MODE" == "probe" ]]; then
             missing=1
             continue
         fi
+        IFACE_BY_ROLE[$role]=$iface
         if [[ "$iface" == "$name" ]]; then
             continue
         fi
         if ip link set dev "$iface" down \
-            && ip link set dev "$iface" name "$name" \
+            && ip link set dev "$iface" name "can_tmp_$role"; then
+            echo "[init_can] $iface -> can_tmp_$role（临时名）"
+        else
+            echo "[init_can] 警告: $iface -> can_tmp_$role 失败；重插该适配器再试" >&2
+            missing=1
+            unset "IFACE_BY_ROLE[$role]"
+        fi
+    done
+    for name in "${STABLE_NAMES[@]}"; do
+        role=${name#can_}
+        iface=${IFACE_BY_ROLE[$role]:-}
+        if [[ -z "$iface" || "$iface" == "$name" ]]; then
+            continue
+        fi
+        if ip link show dev "$name" >/dev/null 2>&1; then
+            echo "[init_can] 警告: 目标名 $name 被未识别的接口占用，跳过改名" >&2
+            missing=1
+            continue
+        fi
+        if ip link set dev "can_tmp_$role" name "$name" \
             && ip link set dev "$name" type can bitrate 1000000 \
             && ip link set dev "$name" up; then
-            echo "[init_can] $iface -> $name"
+            echo "[init_can] can_tmp_$role -> $name"
         else
-            echo "[init_can] 警告: $iface -> $name 失败；重插该适配器再试" >&2
+            echo "[init_can] 警告: can_tmp_$role -> $name 失败；重插该适配器再试" >&2
             missing=1
         fi
     done
@@ -163,8 +187,15 @@ else
     udevadm settle
     for name in "${STABLE_NAMES[@]}"; do
         if ip link show dev "$name" >/dev/null 2>&1; then
-            ip link set dev "$name" type can bitrate 1000000
-            ip link set dev "$name" up
+            # The kernel rejects bitrate changes on UP interfaces (EBUSY);
+            # an UP interface is already configured, so leave it running.
+            if ip link show dev "$name" | head -1 | grep -qE '<[^>]*\bUP\b'; then
+                echo "[init_can] $name 已 UP，保持不变"
+            else
+                ip link set dev "$name" down 2>/dev/null || true
+                ip link set dev "$name" type can bitrate 1000000
+                ip link set dev "$name" up
+            fi
         else
             echo "未找到接口: $name" >&2
             missing=1

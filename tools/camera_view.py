@@ -407,6 +407,12 @@ def run(args):
             raw_rgb = _decode_rgb(color_msg)
             raw_depth_m = _decode_depth_m(depth_msg)
             rgb, depth_m = _crop_pair(raw_rgb, raw_depth_m, args.crop)
+            if args.crop is not None:
+                # Cropping shifts the principal point; keep K consistent with
+                # the saved frames so offline PnP uses matching intrinsics.
+                K = K.copy()
+                K[0, 2] -= float(args.crop[0])
+                K[1, 2] -= float(args.crop[1])
             frame_count += 1
             stamp_ms = _stamp_ns(color_msg) / 1_000_000.0
             metadata = {

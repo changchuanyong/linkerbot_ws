@@ -37,8 +37,8 @@ def default_root():
     configured = os.environ.get("LINKERBOT_LOG_DIR")
     if configured:
         return Path(configured)
-    source_root = Path(__file__).resolve().parents[2]
-    if (source_root / "src" / "linkerbot_log").is_dir():
+    source_root = Path(__file__).resolve().parents[1]
+    if (source_root / "src" / "pipe_sorting").is_dir():
         return source_root / "var" / "log"
     return Path.cwd() / "var" / "log"
 
@@ -60,8 +60,11 @@ def _argv(values):
         elif text.startswith("-") and any(
             word in text.lower() for word in ("token", "password", "secret", "api-key")
         ):
-            result.append(text)
-            redact = "=" not in text
+            if "=" in text:
+                result.append(text.split("=", 1)[0] + "=<redacted>")
+            else:
+                result.append(text)
+                redact = True
         else:
             result.append(text[:2048])
     return result

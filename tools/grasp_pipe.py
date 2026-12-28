@@ -93,14 +93,14 @@ def connect_o6(side, channel):
     return hand
 
 
-def close_o6(hand, target_percent, speed, timeout, attempt=None):
+def close_o6(hand, target_percent, speed, timeout, attempt=None, side="left"):
     """Send a close target; return whether target reached or motion settled short."""
     before = list(hand.get_angles(timeout=1.0).percent)
     print(f"[hand] close from {np.round(before, 1).tolist()} to {target_percent}%; speed raw={speed}", flush=True)
     if attempt is not None:
-        attempt.hand_feedback(before, label="before_close")
-        attempt.stage("hand.close", side="left")
-        attempt.hand_command(target_percent, label="close")
+        attempt.hand_feedback(before, label="before_close", side=side)
+        attempt.stage("hand.close", side=side)
+        attempt.hand_command(target_percent, label="close", side=side)
     speed_ack = hand.set_speeds([speed] * 6).wait(timeout=1.0)
     print(f"[hand] speed acknowledged: {speed_ack}", flush=True)
     angle_ack = hand.set_percent_angles(target_percent).wait(timeout=1.0)
@@ -115,7 +115,7 @@ def close_o6(hand, target_percent, speed, timeout, attempt=None):
         sample = hand.get_angles(timeout=1.0)
         current = list(sample.percent)
         if attempt is not None:
-            attempt.hand_feedback(current, label="closing")
+            attempt.hand_feedback(current, label="closing", side=side)
         if all(abs(float(actual) - target) <= 3.0
                for actual, target in zip(current, target_percent)):
             print(f"[hand] target reached: {np.round(current, 1).tolist()}%", flush=True)
@@ -467,7 +467,7 @@ def run_grasp(args):
         # recorded endpoint.  The target is allowed to enter the camera view
         # only after the arm is ready to reach it.
         if args.execute:
-            ask("确认左臂到记录最终状态的路径无障碍、工作区无人、急停可触达。先移动到记录姿态；到位后开始等待管道", decision="stage_to_recorded_state")
+            ask(f"确认{'左' if args.side == 'left' else '右'}臂到记录最终状态的路径无障碍、工作区无人、急停可触达。先移动到记录姿态；到位后开始等待管道", decision="stage_to_recorded_state")
             arm.enable(); enabled = True
             current = stage_to_recorded_state()
             print("[state] 已到达 CSV 最终 state；现在启动目标检测和运动预测。", flush=True)
@@ -971,7 +971,7 @@ def run_grasp(args):
         holding_object = True
         reached_target = close_o6(
             hand, args.hand_close_percent, args.hand_speed, args.hand_timeout,
-            attempt=attempt,
+            attempt=attempt, side=args.side,
         )
         if reached_target:
             ask("闭合目标已到位。请确认管道确实被夹住、手指与传送带无干涉后，再确认抬升", decision="lift_after_close")

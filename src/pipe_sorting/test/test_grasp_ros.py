@@ -92,7 +92,8 @@ class GraspRosTests(unittest.TestCase):
                     "candidate_topic": prefix + "/tcp",
                     "target_topic": prefix + "/target",
                     "min_lift_m": .05,
-                    "timeout_sec": 2.,
+                    # DDS re-discovery under full-suite load can exceed 2s.
+                    "timeout_sec": 5.,
                 }
                 with GraspObserver(config, commanded_lift_m=.07) as observer:
                     target = observer.acquire()

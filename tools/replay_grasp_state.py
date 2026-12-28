@@ -130,9 +130,7 @@ def run(args) -> int:
         arm.set_velocities([args.velocity] * 7)
         arm.set_accelerations([args.acceleration] * 7)
         event_index = 0
-        total = max(1, len(waypoints) - 1)
         for step_index, waypoint in enumerate(waypoints[1:], start=1):
-            progress = step_index / total
             while event_index < len(hand_events) and hand_events[event_index]["step"] <= step_index:
                 event = hand_events[event_index]
                 hand.set_speeds([args.hand_speed] * 6).wait(timeout=1.0)
@@ -159,13 +157,21 @@ def run(args) -> int:
         arm.disable()
         enabled = False
         return 0
+    except BaseException:
+        if enabled:
+            try:
+                arm.emergency_stop()
+                print("[safety] 回放中断，已请求急停。", flush=True)
+            except Exception:
+                print("[safety] 回放中断且急停请求失败；请立即按下物理急停！", flush=True)
+        raise
     finally:
         try:
             hand.close()
         except Exception:
             pass
         if enabled:
-            print("[safety] A7 仍保持使能；请保持脚本运行并现场接管。", flush=True)
+            print("[safety] A7 仍保持使能；进程即将退出，请现场接管。", flush=True)
         else:
             try:
                 arm.close()
