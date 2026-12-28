@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
+/pytest-cache-files-*/
 .venv/
 /.venvs/
 venv/
@@ -35,3 +37,29 @@ Thumbs.db
 # P7/O6 实验资料（不随主抓取流程分发）
 /jepa/
 /JEPA/
+
+# 本地运行 / 测试产物
+/artifacts/
+/.scratch*
+/.tmp_recheck/
+/.tmp_pip/
+/tools/tmp*/
+/tools/tests/tmp*/
+/tools/.hold_stop
+/MUJOCO_LOG.TXT
+/debug.log
+/conveyor_grasp_bundle/grasp_library/library.dexgraspnet.json
+/conveyor_grasp_bundle/grasp_library/library.expanded.json
+
+# 本地离线依赖缓存
+/.offline_deps/
+/.offline_site/
+
+# 手工备份与临时文件
+*.rar
+*.bak
+*.tmp
+*.bak-*
+
+# 已移除子模块的本地残留检出
+/fdpose/
