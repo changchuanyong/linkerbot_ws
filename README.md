@@ -18,6 +18,22 @@ A7 + O6 管件抓取工作区。视觉推理与机械臂控制部署在同一台
 
 **真机提示**　[启动脚本](scripts/start_grasp_execute.sh)和[预览保存脚本](tools/run_grasp_execute.py)均内置 `--execute`。首次确认后，机械臂会先回放轨迹，再检测管件。请勿用这两个脚本做只读检查。接口、默认值及阶段确认见 [Spark 抓取说明](tools/README.spark.md#真机管件抓取自动命令-o6-闭合)。
 
+## 真机抓取启动
+
+两条路线都在 Spark 工作区根目录操作。CAN 接口命名只需初始化一次：`sudo bash scripts/init_can.sh`。
+
+**右臂固定工位（静止管件）**　配置表与完整流程见 [pipe_sorting 快速上手](src/pipe_sorting/README.md#静态抓取快速上手)：
+
+```bash
+bash scripts/run_foundationpose.sh --ros-pose-topic /fdpose/pose   # 单独终端，保持运行
+bash scripts/start_fixed_grasp.sh            # 预检，不运动
+bash scripts/start_fixed_grasp.sh --execute  # 现场监护执行一次，急停在手边
+```
+
+前提：`config/local/grasp.json` 与 `config/local/pipe_sorting.yaml` 按现场实测填写，并把 `stationary_fixture_validated` / `calibration_validated` 置 true。两者是安全闸门，未核验时脚本拒绝启动。结果看 stdout 的 `verified` / `failed_stage`，轨迹在 `log/runs/`。
+
+**左臂传送带拦截（动态管件）**　`bash scripts/start_grasp_execute.sh`。内置 `--execute`（先回放轨迹再检测管件），需要图形环境显示预览窗口，外参须通过[两层九点物理验收](docs/charuco-calibration.md#8-两层九点物理验收)。配置在 `config/local/grasp_execute.json`，标定读取 `camera_calibration/calibration.json`。
+
 ## 目录与数据
 
 ```text
