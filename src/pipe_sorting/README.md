@@ -11,10 +11,9 @@
 ```bash
 mkdir -p config/local
 cp -n src/pipe_sorting/config/grasp.example.json config/local/grasp.json
-cp -n src/pipe_sorting/config/pipe_sorting.example.yaml config/local/pipe_sorting.yaml
 ```
 
-按下方[配置表](#配置实机固定工位)填写 `grasp.json`。结构示例（**所有数值必须按现场实测替换**，核验完成前保持 `stationary_fixture_validated: false`）：
+按下方[配置表](#配置实机固定工位)填写 `grasp.json`（执行器 `hardware`/`observation` 节 + 位姿桥 `bridge` 节）。结构示例（**所有数值必须按现场实测替换**，核验完成前保持 `stationary_fixture_validated: false`）：
 
 ```json
 {
@@ -45,7 +44,7 @@ cp -n src/pipe_sorting/config/pipe_sorting.example.yaml config/local/pipe_sortin
 }
 ```
 
-视觉桥 `pipe_sorting.yaml` 需标定 `base_from_camera` 与 `target_from_tcp` 并设 `calibration_validated: true`，见[配置实机固定工位](#配置实机固定工位)。
+视觉桥参数在 `grasp.json` 的 `bridge` 节，需标定 `base_from_camera` 与 `target_from_tcp` 并设 `calibration_validated: true`，见[配置实机固定工位](#配置实机固定工位)。
 
 **2. 启动视觉**
 
@@ -59,7 +58,7 @@ bash scripts/run_foundationpose.sh --ros-pose-topic /fdpose/pose
 bash scripts/start_fixed_grasp.sh
 ```
 
-脚本自动加载环境、校验 profile 已核验、启动只读位姿桥并等待目标话题就绪，然后运行预检；退出时自动收掉桥。成功输出 `preflight_only`、目标位姿和规划摘要。桥日志在 `log/pose_bridge_*.log`。配置路径可用 `FIXED_GRASP_CONFIG` / `FIXED_BRIDGE_PARAMS` 覆盖。确认日志里实际使用的规划器（默认 cuRobo，失败自动回退 SDK）：
+脚本自动加载环境、校验 profile 已核验、从 `bridge` 节生成 ROS 参数文件（`log/pose_bridge_params_*.yaml`）、启动只读位姿桥并等待目标话题就绪，然后运行预检；退出时自动收掉桥。成功输出 `preflight_only`、目标位姿和规划摘要。桥日志在 `log/pose_bridge_*.log`。配置路径可用 `FIXED_GRASP_CONFIG` 覆盖。确认日志里实际使用的规划器（默认 cuRobo，失败自动回退 SDK）：
 
 ```bash
 grep -h '"planner"' log/runs/*/trajectories/*/plan.jsonl | tail -1
@@ -102,13 +101,12 @@ export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_d
 
 ```bash
 mkdir -p config/local
-cp -n src/pipe_sorting/config/pipe_sorting.example.yaml config/local/pipe_sorting.yaml
 cp -n src/pipe_sorting/config/grasp.example.json config/local/grasp.json
 ```
 
-**视觉桥**使用 `config/local/pipe_sorting.yaml`。配置实际 `expected_camera_frame`、经过测量的 `base_from_camera` 和工件中心到抓取 TCP 的 `target_from_tcp`，两组矩阵都按行展开为 16 个数，平移单位为米。现场复核方向和单位后设置 `calibration_validated: true`。抓取执行期间使用 `base_frame: Base_Link` 和 `arm_ik_precheck: false`。独立使用桥做只读 IK 时才开启该选项并提供 `can_interface`、`arm_tcp_offset_m`。
+**视觉桥**使用 `grasp.json` 的 `bridge` 节（启动脚本据此生成 ROS 参数文件）。配置实际 `expected_camera_frame`、经过测量的 `base_from_camera` 和工件中心到抓取 TCP 的 `target_from_tcp`，两组矩阵都按行展开为 16 个数，平移单位为米。现场复核方向和单位后设置 `calibration_validated: true`。抓取执行期间使用 `base_frame: Base_Link` 和 `arm_ik_precheck: false`。独立使用桥做只读 IK 时才开启该选项并提供 `can_interface`、`arm_tcp_offset_m`。
 
-**实机执行器**使用 `config/local/grasp.json`。示例中的空值需要按现场数据填写。
+**实机执行器**使用同一份 `grasp.json` 的 `hardware` / `observation` 节。示例中的空值需要按现场数据填写。
 
 | 配置 | 含义 |
 | --- | --- |
@@ -141,10 +139,10 @@ A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
 export PYTHONPATH="$PWD/src:$PWD/src/pipe_sorting:$PWD/third_party/linkerbot-arm-python/src:$PWD/third_party/linkerbot-hand-python/src:$PWD/third_party/linkerbot-transport/src${PYTHONPATH:+:$PYTHONPATH}"
 ```
 
-第一个终端运行只读视觉桥。
+第一个终端运行只读视觉桥。参数文件由启动脚本从 `grasp.json` 的 `bridge` 节生成，手动运行时复用最近一次生成的文件：
 
 ```bash
-"$A7_PY" -m pipe_sorting.pose_bridge --ros-args --params-file config/local/pipe_sorting.yaml
+"$A7_PY" -m pipe_sorting.pose_bridge --ros-args --params-file "$(ls -t log/pose_bridge_params_*.yaml | head -1)"
 ```
 
 第二个终端从实时视觉获取稳定的目标并预检全程 IK、设备身份和反馈。

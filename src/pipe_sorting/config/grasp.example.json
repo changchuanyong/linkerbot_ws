@@ -24,5 +24,24 @@
     "position_tolerance_m": 0.005,
     "angle_tolerance_rad": 0.12,
     "lateral_tolerance_m": 0.02
+  },
+  "bridge": {
+    "calibration_validated": false,
+    "expected_camera_frame": "REPLACE_WITH_EXACT_FDPOSE_FRAME_ID",
+    "base_frame": "Base_Link",
+    "base_from_camera": [],
+    "target_from_tcp": [],
+    "pose_topic": "/fdpose/pose",
+    "candidate_topic": "/pipe_sorting/candidate_tcp",
+    "target_topic": "/pipe_sorting/target_base",
+    "status_topic": "/pipe_sorting/status",
+    "max_pose_age_sec": 0.5,
+    "future_stamp_tolerance_sec": 0.05,
+    "arm_ik_precheck": false,
+    "can_interface": "",
+    "arm_tcp_offset_m": [],
+    "max_joint_delta_rad": 0.5,
+    "max_feedback_age_sec": 0.25,
+    "ik_check_rate_hz": 2.0
   }
 }

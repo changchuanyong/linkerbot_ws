@@ -23,19 +23,40 @@ fi
 export PYTHONPATH="$WORKSPACE/src:$WORKSPACE/src/pipe_sorting:$WORKSPACE/third_party/linkerbot-arm-python/src:$WORKSPACE/third_party/linkerbot-hand-python/src:$WORKSPACE/third_party/linkerbot-transport/src${PYTHONPATH:+:$PYTHONPATH}"
 
 CONFIG="${FIXED_GRASP_CONFIG:-config/local/grasp.json}"
-BRIDGE_PARAMS="${FIXED_BRIDGE_PARAMS:-config/local/pipe_sorting.yaml}"
-for file in "$CONFIG" "$BRIDGE_PARAMS"; do
-    if [[ ! -f "$file" ]]; then
-        echo "[fixed] 缺少配置: $file（见 src/pipe_sorting/README.md 快速上手）" >&2
-        exit 1
-    fi
-done
-"$PYTHON" - "$CONFIG" <<'PY'
+if [[ ! -f "$CONFIG" ]]; then
+    echo "[fixed] 缺少配置: $CONFIG（见 src/pipe_sorting/README.md 快速上手）" >&2
+    exit 1
+fi
+mkdir -p "$WORKSPACE/log"
+BRIDGE_PARAMS="$("$PYTHON" - "$CONFIG" <<'PY'
 import json, sys
+from datetime import datetime
+from pathlib import Path
+
 profile = json.load(open(sys.argv[1], encoding="utf-8"))
 if profile.get("stationary_fixture_validated") is not True:
     sys.exit("[fixed] stationary_fixture_validated 不为 true；完成现场核验后再运行")
+bridge = profile.get("bridge")
+if not isinstance(bridge, dict):
+    sys.exit("[fixed] 配置缺少 bridge 节（位姿桥参数，见 grasp.example.json）")
+declared = {
+    "pose_topic", "candidate_topic", "target_topic", "status_topic",
+    "base_frame", "expected_camera_frame", "base_from_camera", "target_from_tcp",
+    "calibration_validated", "max_pose_age_sec", "future_stamp_tolerance_sec",
+    "arm_ik_precheck", "can_interface", "arm_tcp_offset_m",
+    "max_joint_delta_rad", "max_feedback_age_sec", "ik_check_rate_hz",
+}
+unknown = sorted(set(bridge) - declared)
+if unknown:
+    sys.exit(f"[fixed] bridge 节含未声明参数: {', '.join(unknown)}")
+stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+path = Path("log") / f"pose_bridge_params_{stamp}.yaml"
+lines = ["/**:", "  ros__parameters:"]
+lines += [f"    {key}: {json.dumps(value)}" for key, value in bridge.items()]
+path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+print(path)
 PY
+)"
 
 if ! ros2 topic list 2>/dev/null | grep -q '^/fdpose/pose$'; then
     echo "[fixed] 未检测到 /fdpose/pose；先运行 bash scripts/run_foundationpose.sh --ros-pose-topic /fdpose/pose" >&2
@@ -43,7 +64,6 @@ if ! ros2 topic list 2>/dev/null | grep -q '^/fdpose/pose$'; then
 fi
 
 BRIDGE_LOG="$WORKSPACE/log/pose_bridge_$(date +%Y%m%d_%H%M%S).log"
-mkdir -p "$WORKSPACE/log"
 "$PYTHON" -u -m pipe_sorting.pose_bridge --ros-args --params-file "$BRIDGE_PARAMS" \
     >"$BRIDGE_LOG" 2>&1 &
 BRIDGE_PID=$!

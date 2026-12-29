@@ -30,9 +30,30 @@ bash scripts/start_fixed_grasp.sh            # 预检，不运动
 bash scripts/start_fixed_grasp.sh --execute  # 现场监护执行一次，急停在手边
 ```
 
-前提：`config/local/grasp.json` 与 `config/local/pipe_sorting.yaml` 按现场实测填写，并把 `stationary_fixture_validated` / `calibration_validated` 置 true。两者是安全闸门，未核验时脚本拒绝启动。结果看 stdout 的 `verified` / `failed_stage`，轨迹在 `log/runs/`。
+前提：`config/local/grasp.json` 按现场实测填写（执行器 `hardware`/`observation` 节 + 位姿桥 `bridge` 节），并把 `stationary_fixture_validated` / `bridge.calibration_validated` 置 true。两者是安全闸门，未核验时脚本拒绝启动。结果看 stdout 的 `verified` / `failed_stage`，轨迹在 `log/runs/`。
 
-**左臂传送带拦截（动态管件）**　`bash scripts/start_grasp_execute.sh`。内置 `--execute`（先回放轨迹再检测管件），需要图形环境显示预览窗口，外参须通过[两层九点物理验收](docs/charuco-calibration.md#8-两层九点物理验收)。配置在 `config/local/grasp_execute.json`，标定读取 `camera_calibration/calibration.json`。
+常用参数（环境变量）：
+
+| 变量 | 默认 | 作用 |
+| --- | --- | --- |
+| `FIXED_GRASP_CONFIG` | `config/local/grasp.json` | 固定工位统一配置路径（执行器 + 位姿桥 `bridge` 节） |
+| `LINKERBOT_IK_BACKEND` | `curobo` | 规划器，`curobo` 或 `sdk`；cuRobo 失败自动回退 SDK 并记录 `planner_fallback` |
+| `LINKERBOT_CUROBO_PY` | `~/curobo-venv/bin/python` | cuRobo GPU worker 的 Python |
+| `A7_PY` | `.venvs/linkerbot-arm-jazzy/bin/python` | 臂控 venv 的 Python |
+| `YOLO_CONFIDENCE` / `CLASSIFIER_THRESHOLD` | `0.60` / `0.0` | 视觉检测与分类阈值 |
+| `ORBBEC_SERIAL` | 自动 | 指定相机序列号 |
+
+视觉目标件默认 `dn110_u009`，换件用 `bash scripts/run_foundationpose.sh --part <件名> --ros-pose-topic /fdpose/pose`（或 `--target`）。
+
+**左臂传送带拦截（动态管件）**　`bash scripts/start_grasp_execute.sh`。内置 `--execute`（先回放轨迹再检测管件），需要图形环境显示预览窗口，外参须通过[两层九点物理验收](docs/charuco-calibration.md#8-两层九点物理验收)。标定读取 `camera_calibration/calibration.json`。
+
+脚本内置默认：左臂 `can_left_arm` / 左手 `can_left_hand`、+Y 拦截、速度 0.3 rad/s、加速度 2 rad/s²、拦截窗 `0.36 0.44 0.04 0.16`、候选上限 10。追加 `grasp_pipe.py` 参数即可覆盖，例如：
+
+```bash
+bash scripts/start_grasp_execute.sh --velocity 0.2 --conveyor-direction -1
+```
+
+全部参数见 `python tools/grasp_pipe.py --help` 与 [Spark 抓取说明](tools/README.spark.md#真机管件抓取自动命令-o6-闭合)。
 
 ## 目录与数据
 
