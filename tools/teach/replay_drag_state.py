@@ -26,9 +26,9 @@ N_JOINTS = 7
 
 
 def latest_record():
-    files = sorted((ROOT / "Log").glob("left_arm_drag_state_*.csv"), key=lambda p: p.stat().st_mtime)
+    files = sorted((ROOT / "log" / "field").glob("left_arm_drag_state_*.csv"), key=lambda p: p.stat().st_mtime)
     if not files:
-        raise FileNotFoundError("Log/ 下没有 left_arm_drag_state_*.csv 记录文件")
+        raise FileNotFoundError("log/field/ 下没有 left_arm_drag_state_*.csv 记录文件")
     return files[-1]
 
 
@@ -205,7 +205,7 @@ def run(args):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=None, help="CSV 路径；默认选择 Log/ 中最新记录")
+    parser.add_argument("--input", type=Path, default=None, help="CSV 路径；默认选择 log/field/ 中最新记录")
     parser.add_argument("--can", default="can1")
     parser.add_argument("--execute", action="store_true", help="允许真机执行；默认只读预检")
     parser.add_argument("--reverse", action="store_true", help="反向回放记录轨迹")

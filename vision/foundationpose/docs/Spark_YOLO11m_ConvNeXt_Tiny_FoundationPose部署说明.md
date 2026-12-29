@@ -265,7 +265,7 @@ cd /home/zentek/Desktop/FoundationPose
 ### 现场复测建议
 
 1. 在实时画面中让管子以慢速、常速、快速横移/靠近画面边缘，再分别旋转；固定相机、照明、距离和类别，每种动作重复多次。
-2. 检查前台 JSON 事件或 `var/log/` 下最新的 `pose` 日志中的 `detector_gap_started`、`detector_gap_recovered`、`tracking_lost` 与其 `detector` 诊断字段；同时检查 `poses/summary.json` 的 `tracking_resets`、`tracking_recoveries`、有效跟踪帧数。
+2. 检查前台 JSON 事件或 `log/` 下最新的 `pose` 日志中的 `detector_gap_started`、`detector_gap_recovered`、`tracking_lost` 与其 `detector` 诊断字段；同时检查 `poses/summary.json` 的 `tracking_resets`、`tracking_recoveries`、有效跟踪帧数。
 3. 若 `confidence_candidate_count=0`，优先检查运动模糊、目标像素大小、照明/曝光和模型置信阈值；若恢复搜索发现候选但 `accepted_count=0`，检查 ConvNeXt 的分类结果及类别标注；若检测已恢复但深度/IoU 校验失败，则检查深度对齐、运动速度、CAD 网格和相机标定。
 4. `--edge-margin 0` 可作为边缘场景对照测试；`YOLO_CONFIDENCE=0.45` 可作为主阈值对照。一次只改一项并记录结果，避免为了减少空框而引入未经验证的错误目标。
 
@@ -279,4 +279,4 @@ cd /home/zentek/Desktop/FoundationPose
 - 默认 `FDPOSE_CAMERA_MODE=auto`：先按相机序列号探测已有的 `/gemini/get_device_info`；没有显式设置 `ROS_DOMAIN_ID` 时按顺序检查 `117` 和 `0`。发现可用相机就沿用现有数据流，不重复打开 USB，也不停止已有驱动。
 - 已知驱动域时可用 `FDPOSE_CAMERA_MODE=existing ROS_DOMAIN_ID=0` 只接入、不启动驱动；需要独立启动时，在确认相机空闲后设置 `FDPOSE_CAMERA_MODE=start`。
 - RGB-D 图像订阅按已有发布端选择 `RELIABLE` 或 `BEST_EFFORT`；复用驱动时分辨率以其实际数据流为准。匹配和启动进度会显示在终端；新驱动启动失败时报告相机日志并退出。
-- `camera-probe.log` 和新驱动的 `camera.log` 位于启动时打印的输出目录。模型与跟踪日志同时显示在终端并保存到项目的 `var/log/`。退出只清理本次启动的进程，不清理外部驱动。
+- `camera-probe.log` 和新驱动的 `camera.log` 位于启动时打印的输出目录。模型与跟踪日志同时显示在终端并保存到项目的 `log/`。退出只清理本次启动的进程，不清理外部驱动。

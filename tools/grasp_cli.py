@@ -59,7 +59,7 @@ def build_parser(description):
         "--start-state-csv",
         type=Path,
         default=None,
-        help="手动拖拽记录 CSV；默认使用 Log/ 中最新 left_arm_drag_state_*.csv",
+        help="手动拖拽记录 CSV；默认使用 log/field/ 中最新 left_arm_drag_state_*.csv",
     )
     p.add_argument(
         "--simplify-tolerance",

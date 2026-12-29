@@ -42,8 +42,8 @@ if ! ros2 topic list 2>/dev/null | grep -q '^/fdpose/pose$'; then
     exit 1
 fi
 
-BRIDGE_LOG="$WORKSPACE/var/log/pose_bridge_$(date +%Y%m%d_%H%M%S).log"
-mkdir -p "$WORKSPACE/var/log"
+BRIDGE_LOG="$WORKSPACE/log/pose_bridge_$(date +%Y%m%d_%H%M%S).log"
+mkdir -p "$WORKSPACE/log"
 "$PYTHON" -u -m pipe_sorting.pose_bridge --ros-args --params-file "$BRIDGE_PARAMS" \
     >"$BRIDGE_LOG" 2>&1 &
 BRIDGE_PID=$!

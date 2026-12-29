@@ -37,10 +37,10 @@ def default_root():
     configured = os.environ.get("LINKERBOT_LOG_DIR")
     if configured:
         return Path(configured)
-    source_root = Path(__file__).resolve().parents[1]
+    source_root = Path(__file__).resolve().parents[2]
     if (source_root / "src" / "pipe_sorting").is_dir():
-        return source_root / "var" / "log"
-    return Path.cwd() / "var" / "log"
+        return source_root / "log"
+    return Path.cwd() / "log"
 
 
 def _iso(wall_ns):

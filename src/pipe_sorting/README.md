@@ -1,6 +1,6 @@
 # A7/O6 桌面抓取
 
-`grasp` 运行一次接近、下探、夹持、抬升和验证。MuJoCo 使用参考场景的左臂。实机使用右臂、右手和固定相机，在同一静止工位完成抓取和原位回放。两个后端共用阶段控制，分别使用各自的 TCP、关节映射和成功判据。运行记录和实机抓取轨迹默认写入 `var/log/`，见[运行日志与抓取轨迹](../../docs/logging.md)。
+`grasp` 运行一次接近、下探、夹持、抬升和验证。MuJoCo 使用参考场景的左臂。实机使用右臂、右手和固定相机，在同一静止工位完成抓取和原位回放。两个后端共用阶段控制，分别使用各自的 TCP、关节映射和成功判据。运行记录和实机抓取轨迹默认写入 `log/`，见[运行日志与抓取轨迹](../../docs/logging.md)。
 
 ## 静态抓取快速上手
 
@@ -59,16 +59,16 @@ bash scripts/run_foundationpose.sh --ros-pose-topic /fdpose/pose
 bash scripts/start_fixed_grasp.sh
 ```
 
-脚本自动加载环境、校验 profile 已核验、启动只读位姿桥并等待目标话题就绪，然后运行预检；退出时自动收掉桥。成功输出 `preflight_only`、目标位姿和规划摘要。桥日志在 `var/log/pose_bridge_*.log`。配置路径可用 `FIXED_GRASP_CONFIG` / `FIXED_BRIDGE_PARAMS` 覆盖。确认日志里实际使用的规划器（默认 cuRobo，失败自动回退 SDK）：
+脚本自动加载环境、校验 profile 已核验、启动只读位姿桥并等待目标话题就绪，然后运行预检；退出时自动收掉桥。成功输出 `preflight_only`、目标位姿和规划摘要。桥日志在 `log/pose_bridge_*.log`。配置路径可用 `FIXED_GRASP_CONFIG` / `FIXED_BRIDGE_PARAMS` 覆盖。确认日志里实际使用的规划器（默认 cuRobo，失败自动回退 SDK）：
 
 ```bash
-grep -h '"planner"' var/log/runs/*/trajectories/*/plan.jsonl | tail -1
+grep -h '"planner"' log/runs/*/trajectories/*/plan.jsonl | tail -1
 ```
 
 出现 `planner_fallback` 事件时查看原因（无 GPU、worker 超时、校验不过等）：
 
 ```bash
-grep -rh planner_fallback var/log/runs/*/events-*.jsonl | tail -3
+grep -rh planner_fallback log/runs/*/events-*.jsonl | tail -3
 ```
 
 **4. 执行（现场监护，急停在手边）**
@@ -81,7 +81,7 @@ bash scripts/start_fixed_grasp.sh --execute
 
 **5. 看结果**
 
-成功输出 `verified` 与各阶段测量值；失败返回非零，先看 `failed_stage`、`error`、`abort_error`。轨迹与结果在 `var/log/runs/<run>/trajectories/<attempt>/`（`plan.jsonl`、`execution.tlog`、`result.json`）。中断或失去反馈时先接稳悬空工件再接手，见文末安全说明。
+成功输出 `verified` 与各阶段测量值；失败返回非零，先看 `failed_stage`、`error`、`abort_error`。轨迹与结果在 `log/runs/<run>/trajectories/<attempt>/`（`plan.jsonl`、`execution.tlog`、`result.json`）。中断或失去反馈时先接稳悬空工件再接手，见文末安全说明。
 
 ## 运行 MuJoCo
 

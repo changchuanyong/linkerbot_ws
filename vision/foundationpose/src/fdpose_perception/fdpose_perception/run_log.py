@@ -119,7 +119,7 @@ def main():
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not command:
         parser.error("expected a command after --")
-    return run_logged(command, PROJECT_ROOT / "var/log", args.label)
+    return run_logged(command, PROJECT_ROOT / "log", args.label)
 
 
 if __name__ == "__main__":

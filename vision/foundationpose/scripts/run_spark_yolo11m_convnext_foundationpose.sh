@@ -92,7 +92,7 @@ ros_py=/opt/ros/$ros_distro/lib/python3.12/site-packages
 export PYTHONPATH="$ros_py:$root/src/fdpose_perception${PYTHONPATH:+:$PYTHONPATH}"
 ros2 pkg prefix orbbec_camera >/dev/null || { echo "Orbbec ROS package not found" >&2; exit 1; }
 
-mkdir -p "$root/var/log" "$out"
+mkdir -p "$root/log" "$out"
 printf '项目目录 %s\n本次日志 %s\n' "$root" "$out"
 case "$camera_mode" in
   auto|existing|start) ;;
@@ -205,7 +205,7 @@ fi
 pose_args+=(--serial "$serial")
 
 printf '正在读取 RGB-D 并加载 YOLO / ConvNeXt / FoundationPose…\n'
-printf '程序输出将同步显示并保存在 %s/var/log/。按 Ctrl+C 退出。\n' "$root"
+printf '程序输出将同步显示并保存在 %s/log/。按 Ctrl+C 退出。\n' "$root"
 # The existing log supervisor forwards terminal signals to its child process group.
 "$python" -u -B -m fdpose_perception.run_log --label pose -- \
   "$python" -u -B "${pose_args[@]}"

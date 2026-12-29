@@ -55,7 +55,7 @@ def run(args) -> int:
     output = args.output
     if output is None:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output = ROOT / "Log" / f"left_arm_drag_state_{stamp}.csv"
+        output = ROOT / "log" / "field" / f"left_arm_drag_state_{stamp}.csv"
     output.parent.mkdir(parents=True, exist_ok=True)
 
     # Constructing A7 starts read-only feedback polling. No enable(), disable(),
@@ -138,7 +138,7 @@ def parse_args(argv=None):
     parser.add_argument("--rate", type=float, default=20.0, help="记录频率 Hz，默认 20")
     parser.add_argument("--max-feedback-age", type=float, default=0.3, help="反馈新鲜度上限秒")
     parser.add_argument("--flush-every", type=int, default=10, help="每 N 行落盘一次")
-    parser.add_argument("--output", type=Path, default=None, help="CSV 输出路径；默认写入 Log/")
+    parser.add_argument("--output", type=Path, default=None, help="CSV 输出路径；默认写入 log/field/")
     args = parser.parse_args(argv)
     if not math.isfinite(args.rate) or not 0.5 <= args.rate <= 100:
         parser.error("--rate 必须在 0.5 到 100 Hz 之间")

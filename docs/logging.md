@@ -1,11 +1,11 @@
 # 运行日志与抓取轨迹
 
-传送带动态抓取（`tools/grasp_pipe.py`）和固定工位抓取（`src/pipe_sorting`）默认共用 `var/log/`。不需要命令行开关；`LINKERBOT_LOG_DIR` 只改变根目录。日志是旁路记录：写不进去时，程序仍按原流程运动和退出。
+传送带动态抓取（`tools/grasp_pipe.py`）和固定工位抓取（`src/pipe_sorting`）默认共用 `log/`。不需要命令行开关；`LINKERBOT_LOG_DIR` 只改变根目录。日志是旁路记录：写不进去时，程序仍按原流程运动和退出。
 
 ## 目录
 
 ```text
-var/log/runs/<UTC 时间>-<入口>-<pid>-<随机后缀>/
+log/runs/<UTC 时间>-<入口>-<pid>-<随机后缀>/
 ├── run.json                 # 入口、线路、参数、进程和启动时间
 ├── events-000001.jsonl       # 关键事件
 ├── console-000001.log        # Python 标准输出和错误的原文
@@ -26,19 +26,19 @@ var/log/runs/<UTC 时间>-<入口>-<pid>-<随机后缀>/
 查看二进制轨迹：
 
 ```bash
-python -m linkerbot_log.reader var/log/runs/<run>/trajectories/<attempt>/execution.tlog -o trace.csv
+python -m linkerbot_log.reader log/runs/<run>/trajectories/<attempt>/execution.tlog -o trace.csv
 ```
 
 进程被强制结束时，已经写入映射内存的记录通常仍在系统缓存中，读取到第一条不完整记录为止。断电可能丢失最后一段，结果文件也可能不存在；没有 `result.json` 的尝试不能当作成功。
 
 ## 10 GiB 共用上限
 
-两条线路和所有进程共用一个 `var/log/` 额度，默认 10 GiB。每个文件先按段预留空间，文件大小就是预留量；因此崩溃不会留下看不见的计数。空间不足时按最旧运行开始清理，顺序是控制台、事件、轨迹。活动运行、当前段和未结束的抓取不删除。
+两条线路和所有进程共用一个 `log/` 额度，默认 10 GiB。每个文件先按段预留空间，文件大小就是预留量；因此崩溃不会留下看不见的计数。空间不足时按最旧运行开始清理，顺序是控制台、事件、轨迹。活动运行、当前段和未结束的抓取不删除。
 
 如果连一个最小轨迹段都预留不到，该次尝试标为“未记录”，终端提示一次，动作继续。断电和写盘失败同样可能让结果不完整。日志不是安全记录，不能代替现场监护、急停和机械臂自身的保护。
 
 ## 接入
 
-动态线路在 `tools/grasp_pipe.py` 创建抓取尝试；固定线路在 `pipe_sorting.grasp` 创建运行，在 `HardwareBackend.prepare` 写入计划，在 `move_j`、手部命令和已有反馈读取处写轨迹。两条线路使用同一个 `linkerbot_log` 包，字段和阶段名称一致。`tools/` 直接从仓库源码加载；ROS 2 运行环境用 `python -m pip install -e linkerbot_log` 安装它，再构建 `pipe_sorting`。
+动态线路在 `tools/grasp_pipe.py` 创建抓取尝试；固定线路在 `pipe_sorting.grasp` 创建运行，在 `HardwareBackend.prepare` 写入计划，在 `move_j`、手部命令和已有反馈读取处写轨迹。两条线路使用同一个 `linkerbot_log` 包，字段和阶段名称一致。`tools/` 直接从仓库源码加载；ROS 2 运行环境用 `python -m pip install -e src/linkerbot_log` 安装它，再构建 `pipe_sorting`。
 
 标定、回放和单点硬件工具只记录运行与关键事件，不产生抓取轨迹。操作员确认只记固定确认点和接受结果，不记自由输入；启动参数中的 token、password、secret 类选项会被屏蔽。

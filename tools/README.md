@@ -8,7 +8,7 @@
 - 根目录 — 抓取/运动/视觉/标定工具，以及共享基础设施 `can_identity.py`、`workspace_sdk.py`、`runlog.py`
 - shell 脚本在仓库顶层 `scripts/`（`init_can.sh` 等）
 
-相机、手眼标定与管件抓取工具见 [Spark 工具说明](README.spark.md)。工具入口默认把运行记录写到 `var/log/`，见[运行日志与抓取轨迹](../docs/logging.md)。
+相机、手眼标定与管件抓取工具见 [Spark 工具说明](README.spark.md)。工具入口默认把运行记录写到 `log/`，见[运行日志与抓取轨迹](../docs/logging.md)。
 
 在 Spark 的工作区根目录加载 Jazzy 和 A7 SDK 环境。按 USB 路径核对 [CAN 接线与接口](../docs/spark-deployment.md#核对右臂接口)，再设置 `A7_CAN`。同一条 CAN 总线由一个控制进程使用。
 

@@ -27,8 +27,6 @@ log/
 Thumbs.db
 
 # Spark field calibration, recordings and captured images
-/Log/
-/var/log/
 /camera_calibration/
 /camera_captures/
 /conveyor_grasp_bundle/outputs/
