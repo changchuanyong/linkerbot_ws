@@ -20,7 +20,7 @@ if [[ ! -x "$PYTHON" ]]; then
     echo "[fixed] Python venv not found: $PYTHON" >&2
     exit 1
 fi
-export PYTHONPATH="$WORKSPACE/src/pipe_sorting:$WORKSPACE/third_party/linkerbot-arm-python/src:$WORKSPACE/third_party/linkerbot-hand-python/src:$WORKSPACE/third_party/linkerbot-transport/src${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$WORKSPACE/src:$WORKSPACE/src/pipe_sorting:$WORKSPACE/third_party/linkerbot-arm-python/src:$WORKSPACE/third_party/linkerbot-hand-python/src:$WORKSPACE/third_party/linkerbot-transport/src${PYTHONPATH:+:$PYTHONPATH}"
 
 CONFIG="${FIXED_GRASP_CONFIG:-config/local/grasp.json}"
 BRIDGE_PARAMS="${FIXED_BRIDGE_PARAMS:-config/local/pipe_sorting.yaml}"

@@ -5,8 +5,8 @@ import os
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
 
 from linkerbot_log import (  # noqa: E402
     ARM_JOINTS_COMMAND,
@@ -23,7 +23,7 @@ from linkerbot_log import (  # noqa: E402
 )
 from linkerbot_log import session as _session  # noqa: E402
 
-DEFAULT_ROOT = ROOT / "var" / "log"
+DEFAULT_ROOT = ROOT / "log"
 
 
 def session(component, *, route=None, argv=None, root=None):

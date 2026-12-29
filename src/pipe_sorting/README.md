@@ -89,7 +89,7 @@ bash scripts/start_fixed_grasp.sh --execute
 
 ```bash
 python3 tools/fetch_vendor_deps.py --sim-only --with-sim-reference
-export PYTHONPATH="$PWD/src/pipe_sorting${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$PWD/src:$PWD/src/pipe_sorting${PYTHONPATH:+:$PYTHONPATH}"
 export A7_O6_MJCF="$PWD/third_party/xiaobing_code/a7_o6_robot_sim/mujoco/a7_o6_dn110.xml"
 "$PWD/.venvs/linkerbot-mujoco/bin/python" -m pipe_sorting.grasp sim
 ```
@@ -138,7 +138,7 @@ cp -n src/pipe_sorting/config/grasp.example.json config/local/grasp.json
 # 从当前工作区根目录执行
 source /opt/ros/jazzy/setup.bash
 A7_PY="$PWD/.venvs/linkerbot-arm-jazzy/bin/python"
-export PYTHONPATH="$PWD/src/pipe_sorting:$PWD/third_party/linkerbot-arm-python/src:$PWD/third_party/linkerbot-hand-python/src:$PWD/third_party/linkerbot-transport/src${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$PWD/src:$PWD/src/pipe_sorting:$PWD/third_party/linkerbot-arm-python/src:$PWD/third_party/linkerbot-hand-python/src:$PWD/third_party/linkerbot-transport/src${PYTHONPATH:+:$PYTHONPATH}"
 ```
 
 第一个终端运行只读视觉桥。
