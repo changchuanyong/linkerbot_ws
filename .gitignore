@@ -61,3 +61,11 @@ Thumbs.db
 
 # 已移除子模块的本地残留检出
 /fdpose/
+
+# 现场运行日志与硬件探测产物
+/Log/
+/hw_check.json
+
+# Pick/GE 实验数据包（不入库）
+/pick_place_ge_updated/
+/pick_place_ge_updated.zip
