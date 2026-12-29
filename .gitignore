@@ -65,6 +65,7 @@ Thumbs.db
 # 现场运行日志与硬件探测产物
 /Log/
 /hw_check.json
+/.curobo-a7-*
 
 # Pick/GE 实验数据包（不入库）
 /pick_place_ge_updated/
