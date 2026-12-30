@@ -23,6 +23,7 @@ log/
 # 编辑器 / 系统
 .idea/
 .vscode/
+.qoder/
 .DS_Store
 Thumbs.db
 
