@@ -171,5 +171,8 @@ def build_services(workspace: Path, *, serve_python=None, sam3_checkpoint=None,
         "robot_ui": Service(
             "robot_ui", probe="http://127.0.0.1:8000/api/state",
             pgrep="robot_ui.backend.main:app", log_dir=log_dir,
+            # the stack owns camera_driver; robot_ui must not open a second
+            # driver on the same USB device
+            start_env={"ROBOT_UI_START_ORBBEC": "0"},
             start_argv=["bash", "-c", f"cd {robot_ui_dir} && exec ./robot_ui/start.sh real"]),
     }
